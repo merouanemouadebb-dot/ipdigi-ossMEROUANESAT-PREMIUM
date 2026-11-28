@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/config/app_info_provider.dart';
 import '../../core/config/platform_info.dart';
+import '../../core/config/device_mode_provider.dart';
 import '../../core/demo/demo_mode.dart';
 import '../../core/l10n/i18n.dart';
 import '../../core/theme/app_theme.dart';
@@ -127,9 +128,12 @@ class AppShell extends ConsumerWidget {
     final sourcesAsync = ref.watch(sourcesProvider);
     final hasSources = sourcesAsync.value?.isNotEmpty ?? false;
 
-    final isWide =
-        PlatformInfo.isTv ||
-        MediaQuery.sizeOf(context).width >= 720;
+    final deviceMode = ref.watch(effectiveDeviceModeProvider);
+
+    final isWide = (!kIsWeb &&
+            (Platform.isAndroid || Platform.isIOS))
+        ? deviceMode == DeviceMode.tv
+        : MediaQuery.sizeOf(context).width >= 720;
 
     final entries = _items
         .map(

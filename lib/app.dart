@@ -1,3 +1,5 @@
+import 'core/config/device_mode_provider.dart';
+import 'shared/widgets/device_selection_page.dart';
 import 'premium_intro.dart';
 
 import 'dart:ui' show AppExitResponse;
@@ -56,6 +58,26 @@ class _IplifeAppState extends ConsumerState<IplifeApp>
 
   @override
   Widget build(BuildContext context) {
+
+    ref.listen(deviceModeProvider, (previous, next) {
+      final selected = next.asData?.value;
+      if (selected == null) return;
+
+      OrientationLock.tvInterface =
+          selected == DeviceMode.tv;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final view = View.of(context);
+        final logical =
+            view.physicalSize / view.devicePixelRatio;
+
+        OrientationLock.browsing(
+          isTablet: logical.shortestSide >= 600,
+        );
+      });
+    });
+
     final router = ref.watch(appRouterProvider);
     final isDark = ref.watch(themeProvider).value ?? true;
 
@@ -72,7 +94,38 @@ class _IplifeAppState extends ConsumerState<IplifeApp>
       routerConfig: router,
       builder: (context, child) {
         return PremiumIntro(
-          child: child ?? const SizedBox.shrink(),
+          child: Consumer(
+            builder: (context, ref, _) {
+              final mode = ref.watch(deviceModeProvider);
+
+              return mode.when(
+                loading: () => const Material(
+                  color: Colors.black,
+                  child: Center(
+                    child: CircularProgressIndicator(
+                      color: Color(0xFFD4AF37),
+                    ),
+                  ),
+                ),
+                error: (error, stack) => Material(
+                  color: Colors.black,
+                  child: Center(
+                    child: ElevatedButton(
+                      onPressed: () =>
+                          ref.invalidate(deviceModeProvider),
+                      child: const Text('Retry'),
+                    ),
+                  ),
+                ),
+                data: (selected) {
+                  if (selected == null) {
+                    return const DeviceSelectionPage();
+                  }
+                  return child ?? const SizedBox.shrink();
+                },
+              );
+            },
+          ),
         );
       },
     );

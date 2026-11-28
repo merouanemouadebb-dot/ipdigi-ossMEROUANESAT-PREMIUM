@@ -1,3 +1,4 @@
+import '../../../core/config/device_mode_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +42,8 @@ class SettingsPage extends ConsumerWidget {
             title: ref.tr('settings.appearance'),
             child: Column(
               children: [
+                const _DeviceModeRow(),
+                const Divider(height: 1, color: AppColors.divider),
                 _LanguageRow(localeAsync: localeState, ref: ref),
                 const Divider(height: 1, color: AppColors.divider),
                 _SubtitleStyleRow(ref: ref),
@@ -1047,3 +1050,73 @@ String _languageNativeName(String code) {
   }
 }
 
+
+
+class _DeviceModeRow extends ConsumerStatefulWidget {
+  const _DeviceModeRow();
+
+  @override
+  ConsumerState<_DeviceModeRow> createState() =>
+      _DeviceModeRowState();
+}
+
+class _DeviceModeRowState extends ConsumerState<_DeviceModeRow> {
+  bool _busy = false;
+
+  Future<void> _change(DeviceMode mode) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+
+    try {
+      await ref.read(deviceModeProvider.notifier).setMode(mode);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to save device mode')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = ref.watch(effectiveDeviceModeProvider);
+
+    return Column(
+      children: [
+        const ListTile(
+          leading: Icon(Icons.devices_rounded),
+          title: Text('Device Mode'),
+        ),
+        for (final option in DeviceMode.values)
+          ListTile(
+            enabled: !_busy,
+            leading: Icon(
+              option == DeviceMode.tv
+                  ? Icons.tv_rounded
+                  : Icons.smartphone_rounded,
+              color: AppColors.accent,
+            ),
+            title: Text(
+              option == DeviceMode.tv
+                  ? 'Android TV Mode'
+                  : 'Mobile Mode',
+            ),
+            selected: mode == option,
+            selectedColor: AppColors.accent,
+            trailing: Icon(
+              mode == option
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked,
+              color: mode == option
+                  ? AppColors.accent
+                  : AppColors.textSecondary,
+            ),
+            onTap: _busy ? null : () => _change(option),
+          ),
+      ],
+    );
+  }
+}

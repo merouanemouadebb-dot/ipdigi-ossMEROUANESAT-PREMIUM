@@ -12,6 +12,8 @@ import '../config/platform_info.dart';
 /// caller tarafinda MediaQuery'den hesaplanir; bu sinif context almaz
 /// (player dispose'da context guvenilir degil).
 class OrientationLock {
+  static bool tvInterface = false;
+
   // TV (Android TV / Google TV) her zaman yataydir ve donanim orientation
   // kilidini desteklemez. Orada setPreferredOrientations(_all) cagrisi
   // portrait'e izin verince genis TV ekrani dar/portrait moda dusup
@@ -30,6 +32,12 @@ class OrientationLock {
   /// Gezinme (player disi) icin. Telefon: portrait kilit. Tablet: serbest.
   static Future<void> browsing({required bool isTablet}) async {
     if (!_mobile) return;
+
+    if (tvInterface) {
+      await forceLandscape();
+      return;
+    }
+
     if (isTablet) {
       await SystemChrome.setPreferredOrientations(_all);
     } else {
