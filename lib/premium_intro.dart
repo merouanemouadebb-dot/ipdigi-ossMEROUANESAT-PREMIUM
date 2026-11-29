@@ -116,7 +116,7 @@ class _PremiumIntroState extends State<PremiumIntro>
         play: false,
       );
 
-      await audio.setVolume(75);
+      await audio.setVolume(85);
 
       if (!mounted ||
           !_visible ||
@@ -234,14 +234,14 @@ class _PremiumIntroState extends State<PremiumIntro>
               final t = _controller.value * 10;
 
               final logo = Curves.easeOutCubic.transform(
-                phase(t, 1.0, 3.4),
+                phase(t, 0.6, 2.8),
               );
 
               final logoOpacity =
                   _isTv ? 0.35 + 0.65 * logo : logo;
 
               final name = Curves.easeOutCubic.transform(
-                phase(t, 3.0, 5.1),
+                phase(t, 2.8, 4.8),
               );
 
               final premium = Curves.easeOutCubic.transform(
@@ -285,7 +285,7 @@ class _PremiumIntroState extends State<PremiumIntro>
                                     Opacity(
                                       opacity: logoOpacity,
                                       child: Transform.scale(
-                                        scale: 2.1 - logo * 1.1,
+                                        scale: 2.8 - logo * 1.8,
                                         child: Container(
                                           width: 142,
                                           height: 142,
@@ -457,7 +457,7 @@ class _CinemaLight extends CustomPainter {
     final impact =
         math.exp(-math.pow((time - 6.4) / .5, 2));
 
-    final glow = (.08 + impact * .18).toDouble();
+    final glow = (.12 + impact * .32).toDouble();
 
     canvas.drawRect(
       rect,
@@ -472,7 +472,7 @@ class _CinemaLight extends CustomPainter {
 
     final random = math.Random(37);
 
-    for (int i = 0; i < (lowPower ? 30 : 100); i++) {
+    for (int i = 0; i < (lowPower ? 45 : 160); i++) {
       final angle = random.nextDouble() * math.pi * 2;
       final seed = random.nextDouble();
       final speed = .12 + random.nextDouble() * .18;
@@ -489,7 +489,7 @@ class _CinemaLight extends CustomPainter {
       final tail = center +
           direction * (distance + 8 + 60 * (1 - p));
 
-      final opacity = (math.sin(p * math.pi) * .42)
+      final opacity = (math.sin(p * math.pi) * .65)
           .clamp(0.0, 1.0)
           .toDouble();
 
@@ -506,7 +506,7 @@ class _CinemaLight extends CustomPainter {
             .clamp(0.0, 1.0)
             .toDouble();
 
-    for (int i = 0; i < (lowPower ? 1 : 3); i++) {
+    for (int i = 0; i < (lowPower ? 2 : 5); i++) {
       final orbit = size.shortestSide * (.30 + i * .09);
 
       final oval = Rect.fromCenter(
@@ -534,7 +534,7 @@ class _CinemaLight extends CustomPainter {
       canvas.restore();
     }
 
-    final lineAlpha = (impact * .55).toDouble();
+    final lineAlpha = (impact * .85).toDouble();
 
     canvas.drawRect(
       Rect.fromCenter(
