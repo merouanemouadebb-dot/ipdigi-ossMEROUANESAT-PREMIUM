@@ -23,4 +23,4 @@ jobs:
         run: supabase functions list --project-ref xmexwbhxliprkisbilsz
 
       - name: Deploy Health Function
-        run: supabase functions deploy health --project-ref xmexwbhxliprkisbilsz
+        run: supabase functions deploy health --project-ref xmexwbhxliprkisbilsz --yes
