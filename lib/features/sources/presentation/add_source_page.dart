@@ -1,5 +1,4 @@
 
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -144,20 +143,12 @@ class _AddSourcePageState
 
       await sources.addSource(
         src,
-        autoLoad: false,
+        autoLoad: true,
       );
 
       if (!mounted) return;
 
       context.pop();
-
-      unawaited(
-        sources.refreshSource(src).catchError((e, st) {
-          print(
-            '[${AppConfig.I.appName}] background source load error: $e\n$st',
-          );
-        }),
-      );
     } catch (e, st) {
       print(
         '[${AppConfig.I.appName}] addSource error: $e\n$st',
