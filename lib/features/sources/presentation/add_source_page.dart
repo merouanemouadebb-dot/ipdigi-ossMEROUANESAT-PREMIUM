@@ -148,7 +148,7 @@ class _AddSourcePageState
 
       if (!mounted) return;
 
-      context.pop();
+      context.go('/home');
     } catch (e, st) {
       print(
         '[${AppConfig.I.appName}] addSource error: $e\n$st',
