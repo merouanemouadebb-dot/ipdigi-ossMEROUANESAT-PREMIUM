@@ -30,3 +30,9 @@ jobs:
 
       - name: Deploy Create Subscription Function
         run: supabase functions deploy create-subscription --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy redeem-code
+        run: supabase functions deploy redeem-code --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy check-subscription
+        run: supabase functions deploy check-subscription --project-ref xmexwbhxliprkisbilsz --yes
