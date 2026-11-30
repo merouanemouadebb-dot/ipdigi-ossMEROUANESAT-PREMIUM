@@ -27,3 +27,6 @@ jobs:
 
       - name: Deploy Activate Function
         run: supabase functions deploy activate --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy Create Subscription Function
+        run: supabase functions deploy create-subscription --project-ref xmexwbhxliprkisbilsz --yes
