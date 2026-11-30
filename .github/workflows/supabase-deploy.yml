@@ -36,3 +36,6 @@ jobs:
 
       - name: Deploy check-subscription
         run: supabase functions deploy check-subscription --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy add-server
+        run: supabase functions deploy add-server --project-ref xmexwbhxliprkisbilsz --yes
