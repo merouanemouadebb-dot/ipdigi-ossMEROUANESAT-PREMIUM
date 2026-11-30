@@ -1,5 +1,7 @@
+
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { hashCode } from "./security.ts";
+import { decrypt } from "./encryption.ts";
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -80,11 +82,36 @@ export async function handle(req: Request, redeem: boolean) {
     if (!d || d.is_blocked !== false)
       return reply({ error: "Device denied" }, 403);
 
-    return reply({
-      status: "active",
-      subscription_id: s.id,
-      expires_at: s.expires_at
-    });
+    const { data: servers, error: se } = await db
+      .from("subscription_servers")
+      .select("id,server_name,server_type,credentials_encrypted")
+      .eq("subscription_id", s.id);
+
+    if (se)
+      return reply({ error: "Database error" }, 500);
+
+    try {
+      const result = await Promise.all(
+        (servers ?? []).map(async server => ({
+          id: server.id,
+          server_name: server.server_name,
+          server_type: server.server_type,
+          credentials: await decrypt(
+            server.credentials_encrypted
+          )
+        }))
+      );
+
+      return reply({
+        status: "active",
+        subscription_id: s.id,
+        expires_at: s.expires_at,
+        servers: result
+      });
+
+    } catch {
+      return reply({ error: "Decryption failed" }, 500);
+    }
 
   } catch {
     return reply({ error: "Invalid request" }, 400);
