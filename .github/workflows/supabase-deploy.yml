@@ -39,3 +39,11 @@ jobs:
 
       - name: Deploy add-server
         run: supabase functions deploy add-server --project-ref xmexwbhxliprkisbilsz --yes
+      - name: Deploy register-device
+        run: supabase functions deploy register-device --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy device-status
+        run: supabase functions deploy device-status --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy assign-device
+        run: supabase functions deploy assign-device --project-ref xmexwbhxliprkisbilsz --yes
