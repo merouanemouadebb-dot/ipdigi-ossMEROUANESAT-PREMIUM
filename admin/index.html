@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEROUANESAT ADMIN</title>
+<style>
+body{background:#101010;color:#fff;font-family:Arial;padding:20px}
+main{max-width:450px;margin:auto}
+h1,h2{color:#D4AF37;text-align:center}
+input,select,button{box-sizing:border-box;width:100%;padding:14px;margin:7px 0;border-radius:8px;font-size:16px}
+input,select{background:#222;color:white;border:1px solid #555}
+button{background:#D4AF37;color:black;border:0;font-weight:bold}
+section{background:#181818;padding:20px;border-radius:12px}
+#msg{text-align:center;color:#D4AF37}
+</style>
+<main>
+<h1>MEROUANESAT</h1>
+<h2>ADMIN PANEL</h2>
+<section id="login">
+<input id="email" type="email" placeholder="البريد الإلكتروني">
+<input id="password" type="password" placeholder="كلمة المرور">
+<button onclick="loginAdmin()">تسجيل الدخول</button>
+</section>
+<section id="panel" hidden>
+<h2>تفعيل جهاز</h2>
+<input id="device" placeholder="DEVICE ID">
+<input id="customer" placeholder="اسم العميل">
+<select id="type">
+<option value="m3u">M3U</option>
+<option value="xtream">Xtream</option>
+</select>
+<input id="url" placeholder="Server URL">
+<input id="username" placeholder="Username">
+<input id="pass" type="password" placeholder="Password">
+<select id="hours">
+<option value="24">24 ساعة</option>
+<option value="720">شهر</option>
+<option value="2160">3 أشهر</option>
+<option value="4320">6 أشهر</option>
+<option value="8760">سنة</option>
+</select>
+<button id="activate" onclick="activateDevice()">تفعيل الاشتراك</button>
+<button onclick="location.reload()">تسجيل الخروج</button>
+</section>
+
+<section id="subscriptions" hidden>
+<h2>إدارة الاشتراكات</h2>
+<button onclick="loadSubs()">تحديث القائمة</button>
+<div id="sublist"></div>
+</section>
+<p id="msg"></p>
+</main>
+<script src="config.js"></script>
+<script>
+const el=id=>document.getElementById(id);
+const cfg=window.ADMIN_CONFIG;
+let token='';
+async function request(path,data,auth){
+ const r=await fetch(cfg.url+path,{
+ method:'POST',
+ headers:{'apikey':cfg.anonKey,
+ 'Authorization':'Bearer '+auth,
+ 'Content-Type':'application/json'},
+ body:JSON.stringify(data)});
+ if(!r.ok)throw Error('HTTP '+r.status);
+ return r.json();
+}
+async function loginAdmin(){
+ try{
+ const r=await request('/auth/v1/token?grant_type=password',{
+ email:el('email').value,
+ password:el('password').value
+ },cfg.anonKey);
+ token=r.access_token;
+ el('password').value='';
+ el('login').hidden=true;
+ el('panel').hidden=false;
+el('subscriptions').hidden=false;
+loadSubs();
+ el('msg').textContent='تم تسجيل الدخول';
+ }catch(e){el('msg').textContent='فشل تسجيل الدخول';}
+}
+async function activateDevice(){
+ el('activate').disabled=true;
+ try{
+ const device=el('device').value.trim().toUpperCase();
+ const url=el('url').value.trim();
+ if(!device||!url)throw Error('أكمل البيانات');
+ const type=el('type').value;
+ const credentials={url};
+ if(type==='xtream'){
+ credentials.username=el('username').value;
+ credentials.password=el('pass').value;
+ if(!credentials.username||!credentials.password)
+ throw Error('أكمل بيانات Xtream');
+ }
+ const hours=Number(el('hours').value);
+ const sub=await request('/functions/v1/create-subscription',{
+ duration_hours:hours,max_devices:1,
+ customer_name:el('customer').value,
+ is_trial:hours===24
+ },token);
+ const sid=sub.subscription.id;
+ await request('/functions/v1/add-server',{
+ subscription_id:sid,server_name:'MEROUANESAT',
+ server_type:type,credentials
+ },token);
+ await request('/functions/v1/assign-device',{
+ device_id:device,subscription_id:sid
+ },token);
+ el('msg').textContent='تم تفعيل الجهاز بنجاح';
+ el('url').value='';
+ el('pass').value='';
+ }catch(e){el('msg').textContent='تعذر إكمال التفعيل: '+e.message;}
+ finally{el('activate').disabled=false;}
+}
+
+async function loadSubs(){
+const box=el('sublist');
+box.textContent='جاري التحميل...';
+try{
+const r=await request('/functions/v1/manage-subscriptions',{action:'list'},token);
+box.replaceChildren();
+for(const sub of r.subscriptions){
+const card=document.createElement('section');
+const info=document.createElement('p');
+info.textContent=(sub.customer_name||'عميل')+' | '+sub.status+' | '+new Date(sub.expires_at).toLocaleString();
+card.append(info);
+const btn=document.createElement('button');
+btn.textContent=sub.status==='blocked'?'إعادة التفعيل':'إيقاف الاشتراك';
+btn.disabled=sub.status==='pending';
+btn.onclick=async()=>{
+if(!confirm(btn.textContent+'؟'))return;
+try{
+await request('/functions/v1/manage-subscriptions',{
+action:sub.status==='blocked'?'enable':'disable',
+subscription_id:sub.id
+},token);
+loadSubs();
+}catch(e){alert(e.message);}
+};
+card.append(btn);
+box.append(card);
+}
+}catch(e){box.textContent=e.message;}
+}
+</script>
+</html>
