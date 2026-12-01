@@ -47,3 +47,6 @@ jobs:
 
       - name: Deploy assign-device
         run: supabase functions deploy assign-device --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy manage-subscriptions
+        run: supabase functions deploy manage-subscriptions --project-ref xmexwbhxliprkisbilsz --yes
