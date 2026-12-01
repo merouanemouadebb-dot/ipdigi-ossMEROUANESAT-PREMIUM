@@ -6,10 +6,17 @@ const supabase = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
 );
 
+const cors = {
+  "Access-Control-Allow-Origin": "http://127.0.0.1:8080",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+
 function reply(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
+      ...cors,
       "Content-Type": "application/json",
       "Cache-Control": "no-store"
     }
@@ -17,6 +24,9 @@ function reply(data: unknown, status = 200) {
 }
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS")
+    return new Response(null, {status: 204, headers: cors});
+
   if (req.method !== "POST")
     return reply({ error: "Method not allowed" }, 405);
 
