@@ -50,3 +50,6 @@ jobs:
 
       - name: Deploy manage-subscriptions
         run: supabase functions deploy manage-subscriptions --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy manage-servers
+        run: supabase functions deploy manage-servers --project-ref xmexwbhxliprkisbilsz --yes
