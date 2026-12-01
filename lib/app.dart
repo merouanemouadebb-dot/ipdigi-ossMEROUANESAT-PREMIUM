@@ -1,3 +1,4 @@
+import 'core/activation/activation_gate.dart';
 import 'core/config/device_mode_provider.dart';
 import 'shared/widgets/device_selection_page.dart';
 import 'premium_intro.dart';
@@ -121,7 +122,7 @@ class _IplifeAppState extends ConsumerState<IplifeApp>
                   if (selected == null) {
                     return const DeviceSelectionPage();
                   }
-                  return child ?? const SizedBox.shrink();
+                  return ActivationGate(isTv: selected == DeviceMode.tv, child: child ?? const SizedBox.shrink());
                 },
               );
             },

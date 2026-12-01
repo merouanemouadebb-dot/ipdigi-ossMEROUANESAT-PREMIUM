@@ -1,0 +1,2 @@
+const activationBaseUrl = 'https://xmexwbhxliprkisbilsz.supabase.co';
+const activationAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhtZXh3Ymh4bGlwcmtpc2JpbHN6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU5NTMzMjQsImV4cCI6MjExMTUyOTMyNH0.Ugql8Q9ybf4MRJHoHh9mrWhAeMD_TMadUn-khqTu7SI';
