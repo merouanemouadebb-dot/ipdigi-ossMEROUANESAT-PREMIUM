@@ -70,14 +70,30 @@ Deno.serve(async (req) => {
     if (!["http:", "https:"].includes(url.protocol))
       return reply({error: "Invalid URL"}, 400);
 
-    const encrypted = await encrypt({url: b.url.trim()});
+    
+    const type = b.server_type ?? "m3u";
+    if (!["m3u", "xtream"].includes(type))
+      return reply({error: "Invalid server type"}, 400);
+
+    if (type === "xtream" &&
+        (typeof b.username !== "string" ||
+         typeof b.password !== "string" ||
+         !b.username.trim() || !b.password.trim()))
+      return reply({error: "Missing credentials"}, 400);
+
+    const credentials = type === "xtream"
+      ? {url: b.url.trim(), username: b.username.trim(), password: b.password}
+      : {url: b.url.trim()};
+
+    const encrypted = await encrypt(credentials);
+
 
     const {data, error} = await db
       .from("subscription_servers")
-      .update({credentials_encrypted: encrypted})
+      .update({credentials_encrypted: encrypted, server_type: type})
       .eq("id", b.server_id)
       .eq("subscription_id", b.subscription_id)
-      .eq("server_type", "m3u")
+      .in("server_type", ["m3u", "xtream"])
       .select("id,server_name,expires_at")
       .single();
 

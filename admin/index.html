@@ -140,6 +140,52 @@ loadSubs();
 }catch(e){alert(e.message);}
 };
 card.append(btn);
+
+const edit=document.createElement('button');
+edit.textContent='تعديل السيرفر';
+edit.onclick=async()=>{
+edit.disabled=true;
+try{
+const r=await request('/functions/v1/manage-servers',{
+action:'list',
+subscription_id:sub.id
+},token);
+const servers=r.servers;
+if(!servers.length){alert('لا يوجد سيرفر');return;}
+let server=servers[0];
+if(servers.length>1){
+const n=prompt(servers.map((s,i)=>(i+1)+' - '+s.server_name+' ('+s.server_type+')').join('\\n'));
+if(n===null)return;
+server=servers[Number(n)-1];
+if(!server)return;
+}
+const choice=prompt('1 = Xtream / 2 = M3U',server.server_type==='xtream'?'1':'2');
+if(choice!=='1'&&choice!=='2')return;
+const type=choice==='1'?'xtream':'m3u';
+const url=prompt('أدخل رابط السيرفر');
+if(!url||!url.trim())return;
+let username='',password='';
+if(type==='xtream'){
+username=prompt('Username');
+if(!username)return;
+password=prompt('Password');
+if(!password)return;
+}
+if(!confirm('تأكيد تعديل السيرفر؟'))return;
+await request('/functions/v1/manage-servers',{
+action:'update',
+subscription_id:sub.id,
+server_id:server.id,
+server_type:type,
+url:url.trim(),
+username,password
+},token);
+alert('تم تحديث السيرفر بنجاح');
+}catch(e){alert(e.message);}
+finally{edit.disabled=false;}
+};
+card.append(edit);
+
 box.append(card);
 }
 }catch(e){box.textContent=e.message;}
