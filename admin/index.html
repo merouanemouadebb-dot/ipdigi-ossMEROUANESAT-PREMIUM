@@ -62,7 +62,10 @@ async function request(path,data,auth){
  'Authorization':'Bearer '+auth,
  'Content-Type':'application/json'},
  body:JSON.stringify(data)});
- if(!r.ok)throw Error('HTTP '+r.status);
+ if(!r.ok){
+const err=await r.json().catch(()=>({}));
+throw Error('HTTP '+r.status+' - '+(err.error||'Unknown error'));
+}
  return r.json();
 }
 async function loginAdmin(){
@@ -141,50 +144,107 @@ loadSubs();
 };
 card.append(btn);
 
+
 const edit=document.createElement('button');
 edit.textContent='تعديل السيرفر';
+card.append(edit);
+
+const form=document.createElement('div');
+form.hidden=true;
+form.innerHTML=`
+<select class="srv"></select>
+<select class="kind">
+<option value="xtream">Xtream</option>
+<option value="m3u">M3U</option>
+</select>
+<input class="host" placeholder="عنوان السيرفر">
+<input class="usr" placeholder="Username">
+<input class="pwd" type="password" placeholder="Password">
+<input class="link" placeholder="رابط M3U الكامل">
+<button class="extract">استخراج بيانات Xtream</button>
+
+<button class="save">حفظ التعديلات</button>
+<button class="cancel">إلغاء</button>
+<p class="result"></p>
+`;
+card.append(form);
+
+const f=c=>form.querySelector('.'+c);
+
 edit.onclick=async()=>{
-edit.disabled=true;
 try{
 const r=await request('/functions/v1/manage-servers',{
-action:'list',
-subscription_id:sub.id
+action:'list',subscription_id:sub.id
 },token);
-const servers=r.servers;
-if(!servers.length){alert('لا يوجد سيرفر');return;}
-let server=servers[0];
-if(servers.length>1){
-const n=prompt(servers.map((s,i)=>(i+1)+' - '+s.server_name+' ('+s.server_type+')').join('\\n'));
-if(n===null)return;
-server=servers[Number(n)-1];
-if(!server)return;
+f('srv').replaceChildren();
+for(const server of r.servers){
+const o=document.createElement('option');
+o.value=server.id;
+o.textContent=server.server_name+' ('+server.server_type+')';
+o.dataset.type=server.server_type;
+f('srv').append(o);
 }
-const choice=prompt('1 = Xtream / 2 = M3U',server.server_type==='xtream'?'1':'2');
-if(choice!=='1'&&choice!=='2')return;
-const type=choice==='1'?'xtream':'m3u';
-const url=prompt('أدخل رابط السيرفر');
-if(!url||!url.trim())return;
-let username='',password='';
-if(type==='xtream'){
-username=prompt('Username');
-if(!username)return;
-password=prompt('Password');
-if(!password)return;
+if(!r.servers.length)return alert('لا يوجد سيرفر');
+f('kind').value=r.servers[0].server_type;
+form.hidden=false;
+edit.hidden=true;
+}catch(e){alert(e.message);}
+};
+
+f('srv').onchange=()=>{
+f('kind').value=f('srv').selectedOptions[0].dataset.type;
+};
+
+f('extract').onclick=()=>{
+try{
+const u=new URL(f('link').value.trim());
+const user=u.searchParams.get('username');
+const pass=u.searchParams.get('password');
+if(!user||!pass)throw Error();
+f('host').value=u.origin;
+f('usr').value=user;
+f('pwd').value=pass;
+f('kind').value='xtream';
+f('result').textContent='تم استخراج البيانات';
+}catch(e){
+f('result').textContent='الرابط لا يحتوي على بيانات Xtream صالحة';
 }
-if(!confirm('تأكيد تعديل السيرفر؟'))return;
+};
+
+f('cancel').onclick=()=>{
+for(const c of ['link','host','usr','pwd','result']){
+if(c==='result')f(c).textContent='';
+else f(c).value='';
+}
+form.hidden=true;
+edit.hidden=false;
+};
+
+f('save').onclick=async()=>{
+f('save').disabled=true;
+try{
+const type=f('kind').value;
+const url=(type==='m3u'?
+f('link').value:f('host').value).trim();
+if(!url)throw Error('أدخل الرابط');
+if(type==='xtream'&&(!f('usr').value||!f('pwd').value))
+throw Error('أكمل بيانات Xtream');
 await request('/functions/v1/manage-servers',{
 action:'update',
 subscription_id:sub.id,
-server_id:server.id,
+server_id:f('srv').value,
 server_type:type,
-url:url.trim(),
-username,password
+url,
+username:f('usr').value,
+password:f('pwd').value
 },token);
+f('cancel').click();
 alert('تم تحديث السيرفر بنجاح');
-}catch(e){alert(e.message);}
-finally{edit.disabled=false;}
+loadSubs();
+}catch(e){f('result').textContent=e.message;}
+finally{f('save').disabled=false;}
 };
-card.append(edit);
+
 
 box.append(card);
 }

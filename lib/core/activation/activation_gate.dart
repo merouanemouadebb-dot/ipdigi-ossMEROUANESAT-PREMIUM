@@ -112,6 +112,7 @@ class _ActivationGateState
       for (final source in wanted) {
         final unchanged = existing.any((old) =>
           old.id == source.id &&
+          old.kind == source.kind &&
           old.name == source.name &&
           old.configJsonString() == source.configJsonString()
         );
