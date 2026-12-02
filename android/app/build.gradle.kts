@@ -30,7 +30,7 @@ android {
     
 
     defaultConfig {
-        applicationId = "com.example.ipdigi.test"
+        applicationId = "com.example.ipdigi"
         // minSdk = 24 explicit: flutter_secure_storage's
         // encryptedSharedPreferences feature requires API 23+.
         minSdk = 24
