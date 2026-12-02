@@ -54,11 +54,7 @@ class SourcesNotifier extends AsyncNotifier<List<IptvSource>> {
     final repo = ref.read(sourceRepositoryProvider);
     await repo.upsertSource(src);
     if (autoLoad) {
-      try {
-        await repo.loadSource(src);
-      } catch (_) {
-        // surfaced separately via load provider
-      }
+      await refreshSource(src);
     }
     ref.invalidateSelf();
     ref.invalidate(libraryItemsProvider);

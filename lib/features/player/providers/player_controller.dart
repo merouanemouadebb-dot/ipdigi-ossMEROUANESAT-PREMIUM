@@ -91,7 +91,7 @@ class PlayerSession {
     // the existing bytes instead of opening a second HTTP request to a
     // server that only allows one.
     final p = Player(
-      configuration: const PlayerConfiguration(bufferSize: 64 * 1024 * 1024),
+      configuration: PlayerConfiguration(bufferSize: (Platform.isAndroid && PlatformInfo.isTv ? 32 : 64) * 1024 * 1024),
     );
     // NOTE: On the Android emulator (AVD) media_kit video cannot be rendered
     // correctly by any means - the default vo=gpu cannot set up an EGL
@@ -260,9 +260,9 @@ class PlayerSession {
       // ignore: avoid_dynamic_calls
       await pp.setProperty('cache-secs', '30');
       // ignore: avoid_dynamic_calls
-      await pp.setProperty('demuxer-max-bytes', '${128 * 1024 * 1024}');
+      await pp.setProperty('demuxer-max-bytes', '${(Platform.isAndroid && PlatformInfo.isTv ? 64 : 128) * 1024 * 1024}');
       // ignore: avoid_dynamic_calls
-      await pp.setProperty('demuxer-max-back-bytes', '${64 * 1024 * 1024}');
+      await pp.setProperty('demuxer-max-back-bytes', '${(Platform.isAndroid && PlatformInfo.isTv ? 16 : 64) * 1024 * 1024}');
       // Read-ahead window. Keep it generous so that on a track change the
       // new audio/subtitle track is ready in cache around the current
       // position; at 1s the buffer ran short on a track switch and caused a

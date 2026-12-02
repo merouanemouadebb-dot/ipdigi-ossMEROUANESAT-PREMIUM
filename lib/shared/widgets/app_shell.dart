@@ -14,7 +14,6 @@ import '../../core/demo/demo_mode.dart';
 import '../../core/l10n/i18n.dart';
 import '../../core/theme/app_theme.dart';
 import '../../features/sources/providers/sources_provider.dart';
-import 'app_brand.dart';
 
 class AppShell extends ConsumerWidget {
   final Widget child;
@@ -430,7 +429,7 @@ class _SideRailState extends ConsumerState<_SideRail> {
     }
 
     return Container(
-      width: 190,
+      width: (MediaQuery.sizeOf(context).width * 0.23).clamp(160.0, 260.0).toDouble(),
       decoration: const BoxDecoration(
         color: AppColors.background,
         border: Border(
@@ -447,11 +446,36 @@ class _SideRailState extends ConsumerState<_SideRail> {
             Padding(
               padding: EdgeInsets.fromLTRB(
                 20,
-                Platform.isMacOS ? 56 : 20,
+                Platform.isMacOS ? 56 : 12,
                 20,
-                24,
+                12,
               ),
-              child: const AppBrand(size: 22),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      'MEROUANESAT',
+                      style: TextStyle(
+                        color: AppColors.accent,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'PREMIUM',
+                    style: TextStyle(
+                      color: AppColors.accent,
+                      fontSize: 11,
+                      letterSpacing: 4,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -579,8 +603,20 @@ class _RailEntryState extends State<_RailEntry> {
       onExit: (_) => setState(() => _hover = false),
       child: Focus(
         focusNode: widget.focusNode,
-        onFocusChange: (v) =>
-            setState(() => _focus = v),
+        onFocusChange: (v) {
+          setState(() => _focus = v);
+          if (v) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || !_focus) return;
+              Scrollable.ensureVisible(
+                context,
+                duration: const Duration(milliseconds: 150),
+                alignmentPolicy:
+                    ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+              );
+            });
+          }
+        },
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) {
             return KeyEventResult.ignored;
@@ -592,6 +628,16 @@ class _RailEntryState extends State<_RailEntry> {
               k == LogicalKeyboardKey.enter ||
               k == LogicalKeyboardKey.gameButtonA) {
             widget.onTap();
+            return KeyEventResult.handled;
+          }
+
+          if (k == LogicalKeyboardKey.arrowDown) {
+            node.focusInDirection(TraversalDirection.down);
+            return KeyEventResult.handled;
+          }
+
+          if (k == LogicalKeyboardKey.arrowUp) {
+            node.focusInDirection(TraversalDirection.up);
             return KeyEventResult.handled;
           }
 
@@ -610,10 +656,19 @@ class _RailEntryState extends State<_RailEntry> {
             duration: const Duration(milliseconds: 160),
             curve: Curves.easeOut,
             padding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 12,
+              horizontal: 12,
+              vertical: 8,
             ),
-            color: bgColor,
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: _focus
+                    ? AppColors.accent
+                    : Colors.transparent,
+                width: 2,
+              ),
+            ),
             child: Row(
               children: [
                 AnimatedContainer(
@@ -634,11 +689,11 @@ class _RailEntryState extends State<_RailEntry> {
                   color: activeColor,
                   size: 22,
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     widget.item.label,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: activeColor,
