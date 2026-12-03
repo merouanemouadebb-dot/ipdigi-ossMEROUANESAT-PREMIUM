@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../l10n/i18n.dart';
+import '../config/device_mode_provider.dart';
+import '../../features/sources/domain/media_item.dart';
+import '../../shared/widgets/tv_interface.dart';
 
 import '../../features/home/presentation/home_page.dart';
 import '../../features/library/presentation/continue_watching_page.dart';
@@ -52,6 +55,11 @@ CustomTransitionPage<T> _fadeThrough<T>({
   );
 }
 
+Widget _forDevice(Widget mobile, Widget tv) => Consumer(
+  builder: (context, ref, child) =>
+      ref.watch(effectiveDeviceModeProvider) == DeviceMode.tv ? tv : mobile,
+);
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/home',
@@ -63,11 +71,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/home',
             name: 'home',
             pageBuilder: (context, state) =>
-                _fadeThrough(key: state.pageKey, child: const HomePage()),
+                _fadeThrough(key: state.pageKey, child: _forDevice(const HomePage(), const TvHomePage())),
           ),
           GoRoute(
             path: '/live',
             name: 'live',
+            pageBuilder: (context, state) =>
+                _fadeThrough(key: state.pageKey, child: _forDevice(const LiveTvPage(), const TvBrowsePage(kind: MediaKind.live))),
+          ),
+          GoRoute(
+            path: '/tv-live-guide',
+            name: 'tv-live-guide',
             pageBuilder: (context, state) =>
                 _fadeThrough(key: state.pageKey, child: const LiveTvPage()),
           ),
@@ -76,7 +90,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             name: 'movies',
             pageBuilder: (context, state) => _fadeThrough(
               key: state.pageKey,
-              child: const VodBrowsePage(kind: VodKind.movie),
+              child: _forDevice(const VodBrowsePage(kind: VodKind.movie), const TvBrowsePage(kind: MediaKind.movie)),
             ),
           ),
           GoRoute(
@@ -84,7 +98,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             name: 'series',
             pageBuilder: (context, state) => _fadeThrough(
               key: state.pageKey,
-              child: const VodBrowsePage(kind: VodKind.series),
+              child: _forDevice(const VodBrowsePage(kind: VodKind.series), const TvBrowsePage(kind: MediaKind.series)),
             ),
           ),
           GoRoute(
