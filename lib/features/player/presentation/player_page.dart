@@ -11,6 +11,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../../core/config/platform_info.dart';
+import '../../../core/config/device_mode_provider.dart';
+import '../../sources/providers/sources_provider.dart' show TvPlaybackActivity;
 import '../../../core/l10n/i18n.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/orientation_lock.dart';
@@ -118,7 +120,8 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   Timer? _liveReconnectTimer;
   static const _maxLiveReconnectAttempts = 2;
   static const _liveReconnectWindow = Duration(seconds: 5);
-  bool get _isAndroidTv => Platform.isAndroid && PlatformInfo.isTv;
+  late final bool _isAndroidTv;
+  final Stopwatch _tvPositionPaint = Stopwatch()..start();
   int get _maxLiveReconnectAttemptsForPlatform =>
       _isAndroidTv ? 1 : _maxLiveReconnectAttempts;
   Duration get _liveReconnectWindowForPlatform =>
@@ -235,7 +238,10 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     // didChangeAppLifecycleState has a _desktop guard; we add the observer
     // unconditionally and remove it unconditionally in dispose.
     WidgetsBinding.instance.addObserver(this);
-    _session = PlayerSession.create();
+    _isAndroidTv = Platform.isAndroid && (PlatformInfo.isTv ||
+        ref.read(effectiveDeviceModeProvider) == DeviceMode.tv);
+    _session = PlayerSession.create(androidTv: _isAndroidTv);
+    if (_isAndroidTv) TvPlaybackActivity.begin();
     _session.enableAutoResume();
     // Focus race fix: autofocus:true only runs on the first mount and
     // overlays/other widgets can steal focus while mounting. AFTER the
@@ -312,7 +318,16 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
         });
         return;
       }
-      setState(() => _position = p);
+      // Track history and episode timing on every event, but avoid
+      // rebuilding the entire TV player many times per second.
+      if (_isAndroidTv) {
+        _position = p;
+        if (_tvPositionPaint.elapsedMilliseconds < 500) return;
+        _tvPositionPaint.reset();
+        setState(() {});
+      } else {
+        setState(() => _position = p);
+      }
     });
     _durSub = _session.player.stream.duration.listen((d) {
       if (!mounted) return;
@@ -625,7 +640,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     // the player past the back button while disposeAsync finishes tearing
     // the mpv instances down.
     unawaited(_session.silence());
-    unawaited(_session.disposeAsync());
+    unawaited(_session.disposeAsync().whenComplete(() {
+      if (_isAndroidTv) TvPlaybackActivity.end();
+    }));
     super.dispose();
   }
 
@@ -1399,6 +1416,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
   /// detector in the background. The first 5s is waited out so the
   /// credits / pre-roll pass, then 10 samples are taken.
   void _kickOffBackgroundDetection() {
+    // Frame sampling is expensive on low-powered TVs. The manual Fill
+    // Screen action still runs detection on demand.
+    if (_isAndroidTv) return;
     final url = _args.item.streamUrl;
     if (_detectionCache.containsKey(url)) return;
     if (_detectionFuture != null) return;
@@ -1754,7 +1774,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
     // player exit (build has safe access to MediaQuery).
     _isTablet = MediaQuery.of(context).size.shortestSide >= 600;
     final subtitleSettings = ref.watch(subtitleSettingsProvider);
-    final relatedAsync = ref.watch(relatedItemsProvider(_relatedQuery));
+    final relatedAsync = !_isAndroidTv || _showUpNext
+        ? ref.watch(relatedItemsProvider(_relatedQuery))
+        : null;
     final cursorVisible = _controlsVisible || _anyOverlay;
     // Push quality changes into the running session as soon as the
     // user picks a new tier in the settings panel. mpv applies the
@@ -1964,6 +1986,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                         onTap: _playNextEpisode,
                       ),
                     ),
+                  if (!_isAndroidTv || _showInfo)
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 30),
                     curve: Curves.easeOutCubic,
@@ -1979,6 +2002,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                   // Settings panel: a full-height drawer from the RIGHT. When
                   // open it rests against the right edge at full height; when
                   // closed it slides right (-width). Scrollable content in the panel.
+                  if (!_isAndroidTv || _showSettings)
                   AnimatedPositioned(
                     duration: const Duration(milliseconds: 250),
                     curve: Curves.easeOutCubic,
@@ -2012,7 +2036,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
                   if (_showUpNext)
                     UpNextOverlay(
                       seriesQueue: _args.seriesQueue,
-                      relatedItems: relatedAsync.value ?? const [],
+                      relatedItems: relatedAsync?.value ?? const [],
                       autoplayActive: _upNextAutoplay,
                       endedItem: _args.item,
                       onPlayNextEpisode: _playNextEpisode,

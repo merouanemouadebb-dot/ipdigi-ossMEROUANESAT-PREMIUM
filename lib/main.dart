@@ -161,6 +161,11 @@ Future<void> main() async {
   // uiMode. On TV the orientation must stay locked to landscape; the
   // portrait lock is not applied on TV.
   await PlatformInfo.init();
+  // Keep more RAM available to the video decoder on Android TV.
+  if (Platform.isAndroid && PlatformInfo.isTv) {
+    PaintingBinding.instance.imageCache.maximumSize = 350;
+    PaintingBinding.instance.imageCache.maximumSizeBytes = 64 * 1024 * 1024;
+  }
   if ((Platform.isIOS || Platform.isAndroid) && !PlatformInfo.isTv) {
     final view = WidgetsBinding.instance.platformDispatcher.views.first;
     final logical = view.physicalSize / view.devicePixelRatio;

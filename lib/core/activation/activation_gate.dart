@@ -49,7 +49,7 @@ class _ActivationGateState
     try {
       final deviceId = await service.deviceId();
       if (!mounted) return;
-      setState(() => id = deviceId);
+      if (id != deviceId) setState(() => id = deviceId);
 
       if (!registered) {
         await service.register(isTv: widget.isTv);
@@ -123,10 +123,13 @@ class _ActivationGateState
       }
 
       if (!mounted) return;
-      setState(() {
-        active = wanted.isNotEmpty;
-        message = 'Waiting for server...';
-      });
+      final nextActive = wanted.isNotEmpty;
+      if (active != nextActive || message != 'Waiting for server...') {
+        setState(() {
+          active = nextActive;
+          message = 'Waiting for server...';
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {

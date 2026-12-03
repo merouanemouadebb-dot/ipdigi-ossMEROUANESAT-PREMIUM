@@ -180,10 +180,18 @@ const _startupStaleThreshold = Duration(hours: 6);
 /// changes), and then a periodic timer re-runs the same refresh every hour
 /// for as long as the provider is alive. Watch it once (e.g. from the root
 /// widget) to activate; the provider itself returns nothing.
+final class TvPlaybackActivity {
+  static int _sessions = 0;
+  static bool get active => _sessions > 0;
+  static void begin() => _sessions++;
+  static void end() { if (_sessions > 0) _sessions--; }
+}
+
 final sourceAutoRefreshProvider = Provider<void>((ref) {
   var didInitialRefresh = false;
 
   Future<void> refresh(String reason, {bool staleOnly = false}) async {
+    if (TvPlaybackActivity.active) return;
     final list = ref.read(sourcesProvider).value ?? const <IptvSource>[];
     if (list.isEmpty) return;
     // ignore: avoid_print

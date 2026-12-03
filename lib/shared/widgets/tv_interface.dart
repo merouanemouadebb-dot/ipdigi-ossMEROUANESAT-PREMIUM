@@ -62,8 +62,8 @@ class TvHomePage extends ConsumerWidget {
     final series = ref.watch(libraryItemsProvider(
       LibraryItemsArgs(kind: MediaKind.series, sourceId: null),
     ));
-    final m = _recent(movies.value ?? const <MediaItem>[], 12);
-    final s = _recent(series.value ?? const <MediaItem>[], 12);
+    final m = _recent(movies.value ?? const <MediaItem>[], 6);
+    final s = _recent(series.value ?? const <MediaItem>[], 6);
     final preview = <MediaItem>[
       for (var i = 0; i < math.max(m.length, s.length); i++) ...[
         if (i < m.length) m[i],
@@ -102,10 +102,9 @@ class TvBrowsePage extends ConsumerWidget {
     final data = ref.watch(libraryItemsProvider(
       LibraryItemsArgs(kind: kind, sourceId: null),
     ));
-    final showAdult = ref.watch(adultFilterProvider).value?.showAdult ?? false;
     final favorites = ref.watch(favoritesProvider).value ?? const <String>{};
-    final items = (data.value ?? const <MediaItem>[])
-        .where((i) => showAdult || !isAdult(i)).toList();
+    // libraryItemsProvider already applies the parental filter.
+    final items = data.value ?? const <MediaItem>[];
     final groups = <String, List<MediaItem>>{};
     for (final i in items) {
       final name = i.categoryName?.trim() ?? '';
@@ -393,6 +392,8 @@ class _TvSplitState extends State<_TvSplit> {
             final start = (_right ~/ pageSize) * pageSize;
             final count = math.min(pageSize, _items.length - start).toInt();
             return GridView.builder(
+              cacheExtent: 0,
+              addAutomaticKeepAlives: false,
               padding: EdgeInsets.zero,
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -441,7 +442,10 @@ class _TvTile extends StatelessWidget {
         color: Colors.white54, size: 30));
     Widget load(String url, Widget error) => CachedNetworkImage(
       imageUrl: url, fit: live ? BoxFit.contain : BoxFit.cover,
-      memCacheWidth: 400, maxWidthDiskCache: 600,
+      memCacheWidth: live ? 160 : 240,
+      maxWidthDiskCache: live ? 240 : 360,
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
       placeholder: (_, _) => fallback, errorWidget: (_, _, _) => error,
     );
     if (logo != null) return load(logo, backdrop != null && backdrop != logo

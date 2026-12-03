@@ -19,6 +19,7 @@ class PlayerSession {
   final Player player;
   final VideoController controller;
   final Player _thumbPlayer;
+  final bool _androidTv;
   final ThumbnailService thumbnails;
   final ScreenshotService screenshots;
   final DownloadService downloads;
@@ -57,13 +58,15 @@ class PlayerSession {
     this.thumbnails,
     this.screenshots,
     this.downloads,
+    this._androidTv,
   );
 
   /// Memoized: cache config is applied once per Player instance, just
   /// before the first `open` call. Setting it again is cheap but pointless.
   bool _cacheConfigured = false;
 
-  factory PlayerSession.create() {
+  factory PlayerSession.create({bool? androidTv}) {
+    final tv = androidTv ?? (Platform.isAndroid && PlatformInfo.isTv);
     // media_kit produces no audio on the iOS Simulator. The Mpv.xcframework
     // binary in the media_kit_libs_ios_video 1.1.4 package is compiled for
     // the iOS simulator slice with `-Daudiounit=disabled
@@ -91,7 +94,7 @@ class PlayerSession {
     // the existing bytes instead of opening a second HTTP request to a
     // server that only allows one.
     final p = Player(
-      configuration: PlayerConfiguration(bufferSize: (Platform.isAndroid && PlatformInfo.isTv ? 32 : 64) * 1024 * 1024),
+      configuration: PlayerConfiguration(bufferSize: (tv ? 32 : 64) * 1024 * 1024),
     );
     // NOTE: On the Android emulator (AVD) media_kit video cannot be rendered
     // correctly by any means - the default vo=gpu cannot set up an EGL
@@ -107,7 +110,7 @@ class PlayerSession {
     final ts = ThumbnailService(tp);
     final sc = ScreenshotService(p);
     final ds = DownloadService();
-    final session = PlayerSession._(p, vc, tp, ts, sc, ds);
+    final session = PlayerSession._(p, vc, tp, ts, sc, ds, tv);
     // Hand the mpv teardown to the app-level shutdown coordinator. If the
     // user quits the app while a video is still open, `didRequestAppExit`
     // awaits this before letting AppKit terminate; otherwise mpv's core
@@ -197,26 +200,28 @@ class PlayerSession {
         );
         await setMpvProp('pause', 'no');
       });
-      await observe('core-idle', (value) async {
-        // ignore: avoid_print
-        print('[${AppConfig.I.appName}] mpv[core-idle]=$value');
-      });
-      await observe('paused-for-cache', (value) async {
-        // ignore: avoid_print
-        print('[${AppConfig.I.appName}] mpv[paused-for-cache]=$value');
-      });
-      await observe('cache-buffering-state', (value) async {
-        // ignore: avoid_print
-        print('[${AppConfig.I.appName}] mpv[cache-buffering-state]=$value');
-      });
-      await observe('demuxer-cache-time', (value) async {
-        // ignore: avoid_print
-        print('[${AppConfig.I.appName}] mpv[demuxer-cache-time]=$value');
-      });
-      await observe('eof-reached', (value) async {
-        // ignore: avoid_print
-        print('[${AppConfig.I.appName}] mpv[eof-reached]=$value');
-      });
+      if (!_androidTv) {
+        await observe('core-idle', (value) async {
+          // ignore: avoid_print
+          print('[${AppConfig.I.appName}] mpv[core-idle]=$value');
+        });
+        await observe('paused-for-cache', (value) async {
+          // ignore: avoid_print
+          print('[${AppConfig.I.appName}] mpv[paused-for-cache]=$value');
+        });
+        await observe('cache-buffering-state', (value) async {
+          // ignore: avoid_print
+          print('[${AppConfig.I.appName}] mpv[cache-buffering-state]=$value');
+        });
+        await observe('demuxer-cache-time', (value) async {
+          // ignore: avoid_print
+          print('[${AppConfig.I.appName}] mpv[demuxer-cache-time]=$value');
+        });
+        await observe('eof-reached', (value) async {
+          // ignore: avoid_print
+          print('[${AppConfig.I.appName}] mpv[eof-reached]=$value');
+        });
+      }
       // On live IPTV the HTTP socket drops briefly quite often (panel
       // jitter, CDN edge switch, etc.). By default libavformat returns
       // EOF/error on this, mpv throws `completed`/`error` and the UI would
@@ -241,7 +246,7 @@ class PlayerSession {
       // devices mpv's disk cache writer can lock the frame stream while
       // playing VOD, creating a "froze, then closed" feeling. On TV stay
       // with the memory cache; keep the old behavior on desktop and mobile.
-      if (Platform.isAndroid && PlatformInfo.isTv) {
+      if (_androidTv) {
         // ignore: avoid_dynamic_calls
         await pp.setProperty('cache-on-disk', 'no');
       } else {
@@ -260,9 +265,9 @@ class PlayerSession {
       // ignore: avoid_dynamic_calls
       await pp.setProperty('cache-secs', '30');
       // ignore: avoid_dynamic_calls
-      await pp.setProperty('demuxer-max-bytes', '${(Platform.isAndroid && PlatformInfo.isTv ? 64 : 128) * 1024 * 1024}');
+      await pp.setProperty('demuxer-max-bytes', '${(_androidTv ? 64 : 128) * 1024 * 1024}');
       // ignore: avoid_dynamic_calls
-      await pp.setProperty('demuxer-max-back-bytes', '${(Platform.isAndroid && PlatformInfo.isTv ? 16 : 64) * 1024 * 1024}');
+      await pp.setProperty('demuxer-max-back-bytes', '${(_androidTv ? 16 : 64) * 1024 * 1024}');
       // Read-ahead window. Keep it generous so that on a track change the
       // new audio/subtitle track is ready in cache around the current
       // position; at 1s the buffer ran short on a track switch and caused a
