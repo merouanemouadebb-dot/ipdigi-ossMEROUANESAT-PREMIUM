@@ -195,7 +195,66 @@ class AppShell extends ConsumerWidget {
                   currentIndex: index,
                   onTap: (i) => context.go(entries[i].route),
                 ),
-              Expanded(child: content),
+              Expanded(
+  child: isWide && hasSources && deviceMode == DeviceMode.tv
+      ? Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: (node, event) {
+            if (event is! KeyDownEvent ||
+                event.logicalKey != LogicalKeyboardKey.arrowLeft) {
+              return KeyEventResult.ignored;
+            }
+
+            final current = FocusManager.instance.primaryFocus;
+            if (current == null || current.context == null) {
+              return KeyEventResult.ignored;
+            }
+
+            final rect = current.rect;
+            FocusNode? target;
+            double best = double.infinity;
+
+            for (final n in node.traversalDescendants) {
+              if (n == current ||
+                  n is FocusScopeNode ||
+                  !n.canRequestFocus ||
+                  n.context == null) continue;
+
+              final r = n.rect;
+              if (r.right <= rect.left + 4 &&
+                  r.center.dx < rect.center.dx &&
+                  r.bottom > rect.top &&
+                  r.top < rect.bottom) {
+                final score = (rect.left - r.right).abs() +
+                    (rect.center.dy - r.center.dy).abs();
+                if (score < best) {
+                  best = score;
+                  target = n;
+                }
+              }
+            }
+
+            if (target != null) {
+              target.requestFocus();
+              return KeyEventResult.handled;
+            }
+
+            for (final n in FocusManager.instance.rootScope.descendants) {
+              if (n.debugLabel == 'rail-$index' &&
+                  n.canRequestFocus &&
+                  n.context != null) {
+                n.requestFocus();
+                return KeyEventResult.handled;
+              }
+            }
+
+            return KeyEventResult.ignored;
+          },
+          child: content,
+        )
+      : content,
+),
             ],
           ),
         ),
