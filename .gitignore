@@ -96,3 +96,6 @@ GoogleService-Info.plist
 # Drift/sqlite test artifacts
 *.sqlite
 *.sqlite-journal
+
+/admin/config.js
+/admin/*.bak

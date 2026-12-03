@@ -219,7 +219,18 @@ class _PosterCardState extends ConsumerState<PosterCard> {
       placeholder: (_, __) => Container(
         color: AppColors.surfaceElevated,
       ),
-      errorWidget: (_, __, ___) => _placeholder(),
+      errorWidget: (_, __, ___) {
+        final fallback = widget.item.backdropUrl;
+        if (!_hasText(fallback) || fallback == url ||
+            (isAdult(widget.item) && _isTmdbCdn(fallback))) {
+          return _placeholder();
+        }
+        return CachedNetworkImage(
+          imageUrl: fallback!,
+          fit: BoxFit.cover,
+          errorWidget: (_, __, ___) => _placeholder(),
+        );
+      },
     );
   }
 
