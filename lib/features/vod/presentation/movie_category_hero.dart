@@ -637,6 +637,7 @@ class _BackgroundLayer extends ConsumerWidget {
             ),
             child: CachedNetworkImage(
               imageUrl: backdrop,
+              memCacheWidth: 960,
               fit: BoxFit.cover,
               placeholder: (_, _) =>
                   const SizedBox.shrink(),
@@ -654,6 +655,7 @@ class _BackgroundLayer extends ConsumerWidget {
               scale: 1.06,
               child: CachedNetworkImage(
                 imageUrl: fallbackPoster,
+                memCacheWidth: 480,
                 fit: BoxFit.cover,
                 alignment: Alignment.center,
                 placeholder: (_, _) =>
@@ -957,6 +959,7 @@ class _HeroPoster extends StatelessWidget {
             ? CachedNetworkImage(
                 imageUrl:
                     (item.logoUrl ?? item.backdropUrl)!,
+                memCacheWidth: 400,
                 fit: BoxFit.cover,
                 placeholder: (_, _) => Container(
                   color: theme.secondary,

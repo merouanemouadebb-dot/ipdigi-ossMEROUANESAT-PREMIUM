@@ -53,6 +53,7 @@ class CategoryBrowseLayout extends ConsumerStatefulWidget {
   final List<Widget>? trailingHeader;
   final List<SmartCategoryDef> smartCategories;
   final Widget Function(BuildContext, CategorySelection)? headerSlotBuilder;
+  final double scrollCacheExtent;
 
   const CategoryBrowseLayout({
     super.key,
@@ -64,6 +65,7 @@ class CategoryBrowseLayout extends ConsumerStatefulWidget {
     this.trailingHeader,
     this.smartCategories = const [],
     this.headerSlotBuilder,
+    this.scrollCacheExtent = 800,
   });
 
   @override
@@ -84,10 +86,12 @@ class _CategoryBrowseLayoutState
   List<_CountryBucket>? _bucketsCache;
 
   CategoryDecomposer? _decomposerCache;
+  List<MediaItem>? _decomposerItemsRef;
+  final _parsedCategories = <String, CategoryGroup>{};
 
   CategoryDecomposer get _decomposer {
     if (_decomposerCache != null &&
-        identical(_itemsRef, widget.items)) {
+        identical(_decomposerItemsRef, widget.items)) {
       return _decomposerCache!;
     }
 
@@ -99,23 +103,27 @@ class _CategoryBrowseLayoutState
     }
 
     _decomposerCache = CategoryDecomposer.analyze(names);
+    _decomposerItemsRef = widget.items;
+    _parsedCategories.clear();
     return _decomposerCache!;
   }
 
   CategoryGroup _parseCategory(String name) {
     final d = _decomposer;
 
-    if (d.splitter == null) {
-      return CategoryGrouping.parse(name);
-    }
+    return _parsedCategories.putIfAbsent(name, () {
+      if (d.splitter == null) {
+        return CategoryGrouping.parse(name);
+      }
 
-    final r = d.parse(name);
+      final r = d.parse(name);
 
-    return CategoryGroup(
-      country: r.country,
-      subCategory: r.subCategory,
-      original: r.original,
-    );
+      return CategoryGroup(
+        country: r.country,
+        subCategory: r.subCategory,
+        original: r.original,
+      );
+    });
   }
 
   @override
@@ -454,6 +462,7 @@ class _CategoryBrowseLayoutState
       itemBuilder: widget.itemBuilder,
       trailingHeader: widget.trailingHeader,
       headerSlot: headerSlot,
+      scrollCacheExtent: widget.scrollCacheExtent,
       searchController: _searchCtrl,
       query: _query,
       onQueryChanged: (v) =>
@@ -1443,6 +1452,7 @@ class _MainPanel extends StatefulWidget {
       itemBuilder;
   final List<Widget>? trailingHeader;
   final Widget? headerSlot;
+  final double scrollCacheExtent;
   final TextEditingController searchController;
   final String query;
   final ValueChanged<String> onQueryChanged;
@@ -1472,6 +1482,7 @@ class _MainPanel extends StatefulWidget {
     required this.categoriesButtonLabel,
     this.onOpenCategories,
     this.headerSlot,
+    required this.scrollCacheExtent,
   });
 
   @override
@@ -1699,7 +1710,7 @@ class _MainPanelState extends State<_MainPanel> {
     }
 
     return CustomScrollView(
-      cacheExtent: 800,
+      cacheExtent: widget.scrollCacheExtent,
       slivers: slivers,
     );
   }

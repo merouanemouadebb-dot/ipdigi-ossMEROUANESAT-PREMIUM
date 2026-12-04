@@ -218,6 +218,7 @@ class _VodBrowsePageState extends ConsumerState<VodBrowsePage> {
           return CategoryBrowseLayout(
             title: _title(ref),
             items: sorted,
+            scrollCacheExtent: 250,
             smartCategories: smart,
             // Sort dropdown removed - user request. The hero and sidebar
             // smart categories already offer the "newest / most
