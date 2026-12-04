@@ -1,0 +1,135 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const db = createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+);
+
+const cors = {
+  "Access-Control-Allow-Origin": "http://127.0.0.1:8080",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+
+function reply(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...cors,
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    }
+  });
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS")
+    return new Response(null, {status: 204, headers: cors});
+
+  if (req.method !== "POST")
+    return reply({ error: "Method not allowed" }, 405);
+
+  try {
+    const token = req.headers
+      .get("Authorization")
+      ?.match(/^Bearer (.+)$/i)?.[1];
+
+    if (!token)
+      return reply({ error: "Unauthorized" }, 401);
+
+    const { data: { user }, error: authError } =
+      await db.auth.getUser(token);
+
+    if (
+      authError ||
+      !user ||
+      user.id !== Deno.env.get("ADMIN_USER_ID")
+    ) {
+      return reply({ error: "Forbidden" }, 403);
+    }
+
+    const body = await req.json();
+    if (!body || typeof body !== 'object') return reply({error:'Invalid request'},400);
+    const action = body.action;
+
+    if (action === "list") {
+      const subscriptions = [];
+      const pageSize = 100;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await db
+          .from("subscriptions")
+          .select("id,customer_name,status,expires_at,is_trial,max_devices,activated_at,subscription_devices(device_id,is_blocked,created_at)")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + pageSize - 1);
+        if (error) return reply({ error: "Database error" }, 500);
+        subscriptions.push(...(data ?? []));
+        if (!data || data.length < pageSize) break;
+      }
+      const ids = [...new Set(subscriptions.flatMap(s => (s.subscription_devices ?? []).map(d => d.device_id)))];
+      const devices = new Map<string,{last_seen:string|null,is_blocked:boolean}>();
+      for (let i=0;i<ids.length;i+=100) {
+        const {data,error}=await db.from('registered_devices')
+          .select('device_id,last_seen,is_blocked').in('device_id',ids.slice(i,i+100));
+        if(error)return reply({error:'Database error'},500);
+        for(const d of data??[])devices.set(d.device_id,d);
+      }
+      return reply({subscriptions:subscriptions.map(s=>({
+        ...s,
+        first_link_at:(s.subscription_devices??[]).map(d=>d.created_at).filter(Boolean).sort()[0]??null,
+        subscription_devices:(s.subscription_devices??[]).map(d=>({
+          device_id:d.device_id,is_blocked:d.is_blocked,
+          last_seen:devices.get(d.device_id)?.last_seen??null,
+          registered_blocked:devices.get(d.device_id)?.is_blocked??false
+        }))
+      }))});
+    }
+
+    if (["delete", "disable", "enable", "renew"].includes(action)) {
+      if (typeof body.subscription_id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.subscription_id)) {
+        return reply({ error: "Invalid subscription ID" }, 400);
+      }
+    }
+
+    if(action==='renew') {
+      if(![24,720,2160,4320,8760].includes(body.duration_hours))return reply({error:'Invalid duration'},400);
+      const {data,error}=await db.rpc('admin_renew_subscription',{
+        p_subscription_id:body.subscription_id,p_hours:body.duration_hours
+      });
+      if(error)return reply({error:'Renewal failed'},400);
+      if(!data)return reply({error:'Subscription unavailable for renewal'},409);
+      return reply(data);
+    }
+    if (action === "delete") {
+      const { data, error } = await db.rpc("admin_delete_subscription", {
+        p_subscription_id: body.subscription_id,
+      });
+      if (error) return reply({ error: "Delete failed" }, 500);
+      if (data !== true) return reply({ error: "Subscription not found" }, 404);
+      return reply({ deleted: true });
+    }
+
+    if (action === "disable" || action === "enable") {
+      const { data, error } = await db
+        .from("subscriptions")
+        .update({
+          status: action === "enable" ? "active" : "blocked"
+        })
+        .eq("id", body.subscription_id)
+        .eq("status", action === "enable" ? "blocked" : "active")
+        .gt("expires_at", new Date().toISOString())
+        .select("id,status,expires_at")
+        .single();
+
+      if (error)
+        return reply({ error: "Update failed" }, 400);
+
+      return reply(data);
+    }
+
+    return reply({ error: "Invalid action" }, 400);
+  } catch {
+    return reply({ error: "Invalid request" }, 400);
+  }
+});

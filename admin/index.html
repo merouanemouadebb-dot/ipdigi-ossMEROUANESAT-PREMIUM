@@ -12,6 +12,18 @@ input,select{background:#222;color:white;border:1px solid #555}
 button{background:#D4AF37;color:black;border:0;font-weight:bold}
 section{background:#181818;padding:20px;border-radius:12px}
 #msg{text-align:center;color:#D4AF37}
+.sub-device{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.sub-device code{overflow-wrap:anywhere;flex:1;min-width:120px;color:#e9d69b;user-select:all}
+.sub-device button{width:auto;padding:8px 12px;font-size:13px;margin:0}
+.delete-sub{background:#a72632;color:#fff}
+#sublist>section{border:1px solid #393939;margin-top:12px;padding:12px}
+button:disabled{opacity:.5}
+.sub-detail{font-size:14px;line-height:1.8;margin:5px 0;color:#ddd}
+.presence{font-size:13px;margin:4px 0;color:#9fd5ac}
+#security{margin-top:14px}
+#security p{font-size:13px;color:#bbb}
+#subscriptions{margin-top:14px}
+[hidden]{display:none!important}
 </style>
 <main>
 <h1>MEROUANESAT</h1>
@@ -40,9 +52,20 @@ section{background:#181818;padding:20px;border-radius:12px}
 <option value="8760">سنة</option>
 </select>
 <button id="activate" onclick="activateDevice()">تفعيل الاشتراك</button>
-<button onclick="location.reload()">تسجيل الخروج</button>
+<button onclick="logoutAdmin()">تسجيل الخروج</button>
 </section>
 
+<section id="security" hidden>
+<h2>إعدادات الأمان</h2>
+<button onclick="el('passwordForm').hidden=!el('passwordForm').hidden">تغيير كلمة المرور</button>
+<div id="passwordForm" hidden>
+<input id="currentPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور الحالية">
+<input id="newPassword" type="password" autocomplete="new-password" placeholder="كلمة المرور الجديدة (12 حرفاً على الأقل)">
+<input id="confirmPassword" type="password" autocomplete="new-password" placeholder="تأكيد كلمة المرور الجديدة">
+<button id="changePassword" onclick="changeAdminPassword()">حفظ كلمة المرور</button>
+<p>بعد التغيير يجب تسجيل الدخول مجدداً. تسجيل خروج تلقائي بعد 15 دقيقة من عدم النشاط.</p>
+</div>
+</section>
 <section id="subscriptions" hidden>
 <h2>إدارة الاشتراكات</h2>
 <button onclick="loadSubs()">تحديث القائمة</button>
@@ -54,19 +77,19 @@ section{background:#181818;padding:20px;border-radius:12px}
 <script>
 const el=id=>document.getElementById(id);
 const cfg=window.ADMIN_CONFIG;
-let token='';
-async function request(path,data,auth){
+let token='', adminEmail='', adminId='', idleTimer, expiryTimer, presenceTimer;
+async function request(path,data,auth,method='POST'){
  const r=await fetch(cfg.url+path,{
- method:'POST',
+ method,
  headers:{'apikey':cfg.anonKey,
  'Authorization':'Bearer '+auth,
  'Content-Type':'application/json'},
- body:JSON.stringify(data)});
+ body: data===undefined ? undefined : JSON.stringify(data), cache:'no-store'});
  if(!r.ok){
 const err=await r.json().catch(()=>({}));
 throw Error('HTTP '+r.status+' - '+(err.error||'Unknown error'));
 }
- return r.json();
+ return r.status===204 ? {} : r.json().catch(()=>({}));
 }
 async function loginAdmin(){
  try{
@@ -74,14 +97,63 @@ async function loginAdmin(){
  email:el('email').value,
  password:el('password').value
  },cfg.anonKey);
- token=r.access_token;
+ if(!r.access_token||!r.user?.id||!r.user?.email) throw Error('Invalid session');
+ await request('/functions/v1/manage-subscriptions',{action:'list'},r.access_token);
+ token=r.access_token; adminEmail=r.user.email; adminId=r.user.id;
  el('password').value='';
  el('login').hidden=true;
  el('panel').hidden=false;
-el('subscriptions').hidden=false;
-loadSubs();
+ el('security').hidden=false;
+ el('subscriptions').hidden=false;
+ resetIdle();
+ expiryTimer=setTimeout(()=>logoutAdmin(),Math.max(1000,((r.expires_in||3600)-15)*1000));
+ presenceTimer=setInterval(refreshPresence,30000);
+ loadSubs();
  el('msg').textContent='تم تسجيل الدخول';
- }catch(e){el('msg').textContent='فشل تسجيل الدخول';}
+ }catch(e){el('password').value='';el('msg').textContent='فشل تسجيل الدخول أو لا تملك صلاحيات الإدارة';}
+}
+function resetIdle(){
+ if(!token)return;
+ clearTimeout(idleTimer);
+ idleTimer=setTimeout(()=>logoutAdmin(),15*60*1000);
+}
+for(const event of ['pointerdown','keydown','touchstart'])document.addEventListener(event,resetIdle,{passive:true});
+async function logoutAdmin(){
+ const old=token; token=''; adminEmail=''; adminId='';
+ clearTimeout(idleTimer);clearTimeout(expiryTimer);clearInterval(presenceTimer);
+ for(const id of ['panel','security','subscriptions'])el(id).hidden=true;
+ el('sublist').replaceChildren();
+ for(const id of ['password','currentPassword','newPassword','confirmPassword','url','username','pass'])el(id).value='';
+ el('passwordForm').hidden=true;
+ el('login').hidden=false;
+ el('msg').textContent='تم تسجيل الخروج محلياً';
+ if(old){try{await request('/auth/v1/logout?scope=local',undefined,old);}catch(_){} }
+}
+async function changeAdminPassword(){
+ const current=el('currentPassword').value, next=el('newPassword').value;
+ if(!current||next.length<12||next!==el('confirmPassword').value||next===current){
+  el('msg').textContent='تحقق من كلمة المرور الحالية والجديدة (12 حرفاً على الأقل) والتأكيد';return;
+ }
+ if(!token)return;
+ const original=token, email=adminEmail, id=adminId;
+ el('changePassword').disabled=true;
+ let fresh='';
+ try{
+  const r=await request('/auth/v1/token?grant_type=password',{email,password:current},cfg.anonKey);
+  fresh=r.access_token;
+  if(!fresh||r.user?.id!==id||token!==original)throw Error('Invalid session');
+  await request('/auth/v1/user',{password:next,current_password:current},fresh,'PUT');
+  // Revoke refresh sessions; previously issued JWTs can remain valid until expiry.
+  try{await request('/auth/v1/logout?scope=global',undefined,fresh);}catch(_){}
+  await logoutAdmin();
+  el('msg').textContent='تم تغيير كلمة المرور. سجل الدخول بالكلمة الجديدة.';
+ }catch(e){
+  if(fresh){try{await request('/auth/v1/logout?scope=local',undefined,fresh);}catch(_){} }
+  el('msg').textContent='تعذر تغيير كلمة المرور. تحقق من الحالية وسياسة أمان Supabase.';
+ }finally{
+  for(const id of ['currentPassword','newPassword','confirmPassword'])el(id).value='';
+  el('changePassword').disabled=false;
+ }
 }
 async function activateDevice(){
  el('activate').disabled=true;
@@ -114,24 +186,93 @@ async function activateDevice(){
  el('msg').textContent='تم تفعيل الجهاز بنجاح';
  el('url').value='';
  el('pass').value='';
+ await loadSubs();
  }catch(e){el('msg').textContent='تعذر إكمال التفعيل: '+e.message;}
  finally{el('activate').disabled=false;}
 }
 
+async function copyDeviceId(id){
+ try{await navigator.clipboard.writeText(id);el('msg').textContent='تم نسخ ID';}
+ catch(_){window.prompt('انسخ رقم الجهاز:',id);}
+}
+function fmtDate(value){
+ const t=Date.parse(value||'');
+ return Number.isFinite(t)?new Date(t).toLocaleString('ar-DZ',{timeZone:'Africa/Algiers'}):'غير مسجل';
+}
+function remaining(sub){
+ const ms=Date.parse(sub.expires_at)-Date.now();
+ if(!Number.isFinite(ms))return 'غير معروف';
+ if(ms<=0)return 'منتهي';
+ const hours=Math.ceil(ms/3600000);
+ return Math.floor(hours/24)+' يوم و '+(hours%24)+' ساعة تقريباً';
+}
+function presenceLabel(d,sub){
+ if(d.is_blocked||d.registered_blocked)return 'جهاز محظور';
+ if(sub.status!=='active'||Date.parse(sub.expires_at)<=Date.now())return 'الاشتراك غير نشط';
+ const t=Date.parse(d.last_seen||'');
+ if(!Number.isFinite(t))return 'حالة الاتصال غير معروفة';
+ const age=Math.max(0,Date.now()-t);
+ return (age<=60000?'🟢 اتصال حديث':'⚪ لا يوجد اتصال حديث')+' | آخر اتصال: '+fmtDate(d.last_seen)+' | المشاهدة غير متاحة بعد';
+}
+let presenceBusy=false;
+async function refreshPresence(){
+ if(!token||presenceBusy)return;
+ const auth=token;presenceBusy=true;
+ try{
+  const r=await request('/functions/v1/manage-subscriptions',{action:'list'},auth);
+  if(token!==auth)return;
+  const byId=new Map(r.subscriptions.map(s=>[s.id,s]));
+  for(const node of el('sublist').querySelectorAll('[data-presence]')){
+   const s=byId.get(node.dataset.subscription);
+   const d=s?.subscription_devices?.find(x=>x.device_id===node.dataset.presence);
+   node.textContent=d?presenceLabel(d,s):'لم يعد الجهاز مرتبطاً';
+  }
+ }catch(_){
+  if(token===auth)for(const node of el('sublist').querySelectorAll('[data-presence]'))node.textContent='تعذر تحديث حالة الاتصال';
+ }finally{presenceBusy=false;}
+}
 async function loadSubs(){
+const auth=token;if(!auth)return;
 const box=el('sublist');
 box.textContent='جاري التحميل...';
 try{
-const r=await request('/functions/v1/manage-subscriptions',{action:'list'},token);
+const r=await request('/functions/v1/manage-subscriptions',{action:'list'},auth);
+if(token!==auth)return;
 box.replaceChildren();
 for(const sub of r.subscriptions){
 const card=document.createElement('section');
 const info=document.createElement('p');
-info.textContent=(sub.customer_name||'عميل')+' | '+sub.status+' | '+new Date(sub.expires_at).toLocaleString();
+const name=sub.customer_name||'عميل';
+const expired=Date.parse(sub.expires_at)<=Date.now();
+const status=sub.status==='blocked'?'متوقف':expired?'منتهي':sub.status==='active'?'نشط':sub.status==='pending'?'قيد التفعيل':sub.status;
+info.textContent=name+' | '+status;
 card.append(info);
+const dates=document.createElement('p');dates.className='sub-detail';
+const start=sub.activated_at||sub.first_link_at;
+for(const line of [
+ 'بداية التفعيل: '+(start?fmtDate(start)+(sub.activated_at?'':' (تقديري من أول ربط)'):'غير مسجلة'),
+ 'الانتهاء: '+fmtDate(sub.expires_at),
+ 'المدة المتبقية: '+remaining(sub)]){
+ const div=document.createElement('div');div.textContent=line;dates.append(div);
+}
+card.append(dates);
+const devices=Array.isArray(sub.subscription_devices)?sub.subscription_devices:[];
+if(!devices.length){
+ const empty=document.createElement('p');empty.textContent='ID: لا يوجد جهاز مرتبط';card.append(empty);
+}
+for(const d of devices){
+ const row=document.createElement('div');row.className='sub-device';
+ const label=document.createElement('span');label.textContent='ID:';
+ const code=document.createElement('code');code.dir='ltr';code.textContent=d.device_id;
+ const copy=document.createElement('button');copy.textContent='نسخ ID';copy.onclick=()=>copyDeviceId(d.device_id);
+ row.append(label,code,copy);
+ if(d.is_blocked){const status=document.createElement('span');status.textContent='جهاز محظور';row.append(status);}
+ card.append(row);
+ const p=document.createElement('p');p.className='presence';p.dataset.presence=d.device_id;p.dataset.subscription=sub.id;p.textContent=presenceLabel(d,sub);card.append(p);
+}
 const btn=document.createElement('button');
 btn.textContent=sub.status==='blocked'?'إعادة التفعيل':'إيقاف الاشتراك';
-btn.disabled=sub.status==='pending';
+btn.disabled=sub.status==='pending'||expired;
 btn.onclick=async()=>{
 if(!confirm(btn.textContent+'؟'))return;
 try{
@@ -143,6 +284,33 @@ loadSubs();
 }catch(e){alert(e.message);}
 };
 card.append(btn);
+const renewChoice=document.createElement('select');
+for(const [v,label] of [[24,'24 ساعة'],[720,'30 يوماً'],[2160,'90 يوماً'],[4320,'180 يوماً'],[8760,'365 يوماً']]){
+ const opt=document.createElement('option');opt.value=v;opt.textContent=label;renewChoice.append(opt);
+}
+renewChoice.value='720';
+const renew=document.createElement('button');renew.textContent='تجديد الاشتراك';
+renew.disabled=!['active','blocked'].includes(sub.status)||!devices.length;
+renew.onclick=async()=>{
+ if(!confirm('تجديد '+name+' لمدة '+renewChoice.selectedOptions[0].textContent+'؟ لا يمدد صلاحية السيرفر الخارجي.'))return;
+ renew.disabled=true;
+ try{
+  await request('/functions/v1/manage-subscriptions',{action:'renew',subscription_id:sub.id,duration_hours:Number(renewChoice.value)},token);
+  el('msg').textContent='تم التجديد';await loadSubs();
+ }catch(e){alert(e.message);renew.disabled=false;}
+};
+card.append(renewChoice,renew);
+const remove=document.createElement('button');
+remove.className='delete-sub';remove.textContent='حذف الاشتراك نهائياً';
+remove.onclick=async()=>{
+ if(!confirm('حذف اشتراك '+name+' نهائياً؟ سيُحذف السيرفر المرتبط بهذا الاشتراك وتُلغى صلاحيته، مع الاحتفاظ بتسجيل الجهاز.'))return;
+ remove.disabled=true;btn.disabled=true;
+ try{
+  await request('/functions/v1/manage-subscriptions',{action:'delete',subscription_id:sub.id},token);
+  el('msg').textContent='تم حذف الاشتراك';await loadSubs();
+ }catch(e){alert(e.message);remove.disabled=false;btn.disabled=sub.status==='pending'||expired;}
+};
+card.append(remove);
 
 
 const edit=document.createElement('button');
