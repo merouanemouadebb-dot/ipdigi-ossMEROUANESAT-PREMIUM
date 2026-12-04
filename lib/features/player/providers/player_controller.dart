@@ -40,6 +40,7 @@ class PlayerSession {
 
   StreamSubscription<bool>? _playingSub;
   Timer? _resumeRetryTimer;
+  Timer? _tvDecoderProbe;
 
   /// Cached future for the in-flight (or completed) dispose. A second
   /// call rides along on the same future instead of kicking off a parallel
@@ -103,7 +104,11 @@ class PlayerSession {
     // codecs. A known media_kit emulator limitation (media-kit/media-kit#1343).
     // Since vo=gpu works fine on a REAL device we use the default everywhere;
     // no emulator-specific hack (zero risk of color/stall issues).
-    final vc = VideoController(p);
+    // Keep media_kit's compatible Android decoder selection. Do not force
+    // a codec or reduce the stream's resolution on older TV chipsets.
+    final vc = VideoController(p, configuration: tv
+        ? const VideoControllerConfiguration(enableHardwareAcceleration: true)
+        : const VideoControllerConfiguration());
     // Thumbnail companion stays at the media_kit default - it just
     // seeks to snapshot frames, no need for buffering past mpv's own.
     final tp = Player();
@@ -193,6 +198,7 @@ class PlayerSession {
           return;
         }
         if (!_fileReady) return;
+        if (_androidTv && player.state.buffering) return;
         if (_nearEof) return;
         // ignore: avoid_print
         print(
@@ -242,6 +248,16 @@ class PlayerSession {
       await pp.setProperty('network-timeout', '30');
       // ignore: avoid_dynamic_calls
       await pp.setProperty('cache', 'yes');
+      if (_androidTv) {
+        // Lighter scaling when the source and display sizes differ. No
+        // resolution or bitrate cap; preserve the full source frame.
+        await setMpvProp('scale', 'bilinear');
+        await setMpvProp('cscale', 'bilinear');
+        await setMpvProp('dscale', 'bilinear');
+        await setMpvProp('video-sync', 'audio');
+        await setMpvProp('framedrop', 'vo');
+        await setMpvProp('interpolation', 'no');
+      }
       // On Android TV boxes internal storage can be slow and small. On these
       // devices mpv's disk cache writer can lock the frame stream while
       // playing VOD, creating a "froze, then closed" feeling. On TV stay
@@ -336,6 +352,16 @@ class PlayerSession {
       }
     }
 
+    if (_androidTv) {
+      // A small startup cushion avoids immediately starving high-bitrate
+      // streams. Keep the existing RAM byte limits and no disk cache.
+      await set('cache-pause', 'yes');
+      await set('cache-pause-initial', 'yes');
+      await set('cache-pause-wait', isLive ? '2' : '3');
+      await set('cache-secs', isLive ? '8' : '12');
+      await set('demuxer-readahead-secs', isLive ? '8' : '12');
+      return;
+    }
     if (isLive) {
       await set('cache-pause', 'no');
       await set('cache-pause-initial', 'no');
@@ -448,6 +474,7 @@ class PlayerSession {
     } catch (_) {}
     try {
       await player.open(Media(url));
+      _scheduleTvDecoderProbe();
     } catch (_) {
       /* leave the current position alone if reopening fails */
     }
@@ -458,6 +485,7 @@ class PlayerSession {
     Duration startAt = Duration.zero,
     bool isLive = false,
   }) async {
+    _tvDecoderProbe?.cancel();
     _lastUrl = url;
     // Opening new media is an implicit "play" intent. The user-pause flag
     // left over from the previous source (e.g. end-of-episode pause) is
@@ -483,6 +511,7 @@ class PlayerSession {
     await player.open(
       Media(url, start: startAt > Duration.zero ? startAt : null),
     );
+    _scheduleTvDecoderProbe();
     if (startAt > Duration.zero) {
       // Backup seek: some HLS/m3u8 sources ignore the demuxer hint, so wait
       // until the player reports a valid duration and re-issue the seek.
@@ -501,6 +530,32 @@ class PlayerSession {
     // if (!isLive) {
     //   unawaited(thumbnails.openSource(url));
     // }
+  }
+
+  // One low-cost sample after startup; no stream URL or credentials.
+  // Useful to distinguish slow decoding from network starvation in logcat.
+  void _scheduleTvDecoderProbe() {
+    _tvDecoderProbe?.cancel();
+    if (!_androidTv || _disposeFuture != null) return;
+    _tvDecoderProbe = Timer(const Duration(seconds: 12), () async {
+      if (_disposeFuture != null) return;
+      final pp = player.platform as dynamic;
+      final values = <String>[];
+      for (final key in const [
+        'hwdec-current', 'frame-drop-count', 'decoder-frame-drop-count',
+        'paused-for-cache', 'demuxer-cache-duration',
+      ]) {
+        if (_disposeFuture != null) return;
+        try {
+          final value = await pp.getProperty(key);
+          values.add('$key=$value');
+        } catch (_) {
+          values.add('$key=unavailable');
+        }
+      }
+      // ignore: avoid_print
+      print('[TV-PERF] ${values.join(" ")}');
+    });
   }
 
   Future<void> _ensureSeekTo(Duration target) async {
@@ -675,6 +730,7 @@ class PlayerSession {
         // duration not available yet; wait for the next tick, don't stop
         return;
       }
+      if (_androidTv && player.state.buffering) return;
       // ignore: avoid_print
       print('[${AppConfig.I.appName}] auto-resume retry: pressing play');
       try {
@@ -719,6 +775,7 @@ class PlayerSession {
   }
 
   Future<void> _doDisposeAsync() async {
+    _tvDecoderProbe?.cancel();
     await _playingSub?.cancel();
     _playingSub = null;
     _resumeRetryTimer?.cancel();

@@ -19,6 +19,66 @@ class _DeviceSelectionPageState
     extends ConsumerState<DeviceSelectionPage> {
   bool _saving = false;
   String? _error;
+  final _mobileFocus = FocusNode(debugLabel: 'device-mobile');
+  final _tvFocus = FocusNode(debugLabel: 'device-tv');
+  bool _chooserVisible = true;
+  late DeviceMode _highlighted = PlatformInfo.isTv
+      ? DeviceMode.tv : DeviceMode.mobile;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_deviceKeys);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _saving) return;
+      (_highlighted == DeviceMode.tv ? _tvFocus : _mobileFocus)
+          .requestFocus();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _chooserVisible = TickerMode.of(context);
+  }
+
+  // This handler exists only while the device chooser is mounted. It also
+  // recovers from a missing primary focus after the splash screen.
+  KeyEventResult _deviceKeys(KeyEvent event) {
+    if (!mounted || _mobileFocus.context == null ||
+        !_chooserVisible) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final previous = key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowUp;
+    final next = key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.arrowDown;
+    final ok = key == LogicalKeyboardKey.select ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.gameButtonA ||
+        key == LogicalKeyboardKey.space;
+    if (!previous && !next && !ok) return KeyEventResult.ignored;
+    if (_saving) return KeyEventResult.handled;
+    if (previous || next) {
+      _highlighted = previous ? DeviceMode.mobile : DeviceMode.tv;
+      (_highlighted == DeviceMode.tv ? _tvFocus : _mobileFocus)
+          .requestFocus();
+    } else if (event is KeyDownEvent) {
+      _select(_highlighted);
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_deviceKeys);
+    _mobileFocus.dispose();
+    _tvFocus.dispose();
+    super.dispose();
+  }
 
   Future<void> _select(DeviceMode mode) async {
     if (_saving) return;
@@ -54,7 +114,11 @@ class _DeviceSelectionPageState
       width: 240,
       height: 155,
       child: FocusableActionDetector(
+        focusNode: mode == DeviceMode.tv ? _tvFocus : _mobileFocus,
         autofocus: autofocus,
+        onFocusChange: (focused) {
+          if (focused) _highlighted = mode;
+        },
         shortcuts: const {
           SingleActivator(LogicalKeyboardKey.select):
               ActivateIntent(),

@@ -322,6 +322,9 @@ class _PlayerPageState extends ConsumerState<PlayerPage>
       // rebuilding the entire TV player many times per second.
       if (_isAndroidTv) {
         _position = p;
+        // Hidden controls need no position repaint. Watch history and
+        // end-of-episode logic above still receive every position event.
+        if (!_controlsVisible && !_anyOverlay && !_scrubbing) return;
         if (_tvPositionPaint.elapsedMilliseconds < 500) return;
         _tvPositionPaint.reset();
         setState(() {});
