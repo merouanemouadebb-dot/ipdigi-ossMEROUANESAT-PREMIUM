@@ -30,6 +30,10 @@ class MainActivity : FlutterActivity() {
     // narrow layout breakpoint on TV (see main.dart / app_shell.dart).
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "com.example.ipdigi/tv_exo",
+            TvExoViewFactory(flutterEngine.dartExecutor.binaryMessenger),
+        )
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.example.ipdigi/platform",

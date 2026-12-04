@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,6 +39,8 @@ import 'player_settings_panel.dart';
 import 'screenshot_toast.dart';
 import 'up_next_overlay.dart';
 
+part 'tv_exo_player_page.dart';
+
 class PlayerArgs {
   final MediaItem item;
   final bool isLive;
@@ -54,10 +59,47 @@ class PlayerPage extends ConsumerStatefulWidget {
   const PlayerPage({super.key, required this.args});
 
   @override
-  ConsumerState<PlayerPage> createState() => _PlayerPageState();
+  ConsumerState<PlayerPage> createState() => _PlayerBackendState();
 }
 
-class _PlayerPageState extends ConsumerState<PlayerPage>
+class _PlayerBackendState extends ConsumerState<PlayerPage> {
+  late final bool _useNative;
+  bool _fallback = false;
+  Duration? _fallbackPosition;
+
+  @override
+  void initState() {
+    super.initState();
+    _useNative = Platform.isAndroid && (PlatformInfo.isTv ||
+        ref.read(effectiveDeviceModeProvider) == DeviceMode.tv);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_useNative && !_fallback) {
+      return _TvExoPlayerPage(args: widget.args, onFallback: (position) {
+        if (!mounted) return;
+        setState(() { _fallbackPosition = position; _fallback = true; });
+      });
+    }
+    final original = widget.args;
+    return _MpvPlayerPage(args: _fallback ? PlayerArgs(
+      item: original.item, isLive: original.isLive,
+      startAt: _fallbackPosition ?? original.startAt,
+      seriesQueue: original.seriesQueue,
+    ) : original);
+  }
+}
+
+class _MpvPlayerPage extends ConsumerStatefulWidget {
+  final PlayerArgs args;
+  const _MpvPlayerPage({required this.args});
+
+  @override
+  ConsumerState<_MpvPlayerPage> createState() => _PlayerPageState();
+}
+
+class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
     with WindowListener, WidgetsBindingObserver {
   late final PlayerSession _session;
   late PlayerArgs _args;
