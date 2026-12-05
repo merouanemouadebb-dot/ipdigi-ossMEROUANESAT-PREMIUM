@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:drift/drift.dart' as drift;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/l10n/i18n.dart';
+import '../../core/db/database_provider.dart';
+import '../../core/demo/demo_mode.dart';
 import '../../core/utils/nav_throttle.dart';
 import '../../features/library/providers/library_provider.dart';
 import '../../features/player/presentation/player_page.dart';
@@ -51,19 +55,126 @@ List<MediaItem> _recent(List<MediaItem> all, int limit) {
   )).take(limit).toList();
 }
 
+// TV-only catalogue: scan small metadata batches, not full rows or the
+// global cached-details map. Full movie/series details are opened by ID.
+final _tvCatalogProvider =
+    StreamProvider.autoDispose.family<List<MediaItem>, (MediaKind, bool)>(
+  (ref, args) {
+    final (kind, previewOnly) = args;
+    final demo = ref.watch(demoModeProvider).value;
+    final showAdult = ref.watch(adultFilterProvider).value?.showAdult ?? false;
+    if (demo != null && demo.active) {
+      final items = kind == MediaKind.movie
+          ? demo.items.where((i) => showAdult || !isAdult(i)).toList()
+          : <MediaItem>[];
+      return Stream.value(previewOnly ? _recent(items, 6) : items);
+    }
+    final db = ref.watch(databaseProvider);
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    return db.customSelect(
+      'SELECT COUNT(*) AS total FROM cached_channels '
+      'WHERE kind = ? AND series_id IS NULL',
+      variables: [drift.Variable<String>(kind.name)],
+      readsFrom: {db.cachedChannels},
+    ).watch().asyncMap((_) async {
+      if (disposed) return <MediaItem>[];
+      final index = <(int, MediaItem)>[];
+      var recent = <MediaItem>[];
+      String? lastId;
+      const batchSize = 256;
+      while (!disposed) {
+        final rows = await db.customSelect(
+          'SELECT id, source_id, stream_id, name, category_id, '
+          'category_name, year, added_at, position FROM cached_channels '
+          'WHERE kind = ? AND series_id IS NULL '
+          '${lastId == null ? "" : "AND id > ? "}'
+          'ORDER BY id LIMIT $batchSize',
+          variables: [
+            drift.Variable<String>(kind.name),
+            if (lastId != null) drift.Variable<String>(lastId!),
+          ],
+          readsFrom: {db.cachedChannels},
+        ).get();
+        if (disposed) return <MediaItem>[];
+        if (rows.isEmpty) break;
+        final batch = <MediaItem>[];
+        for (final row in rows) {
+          final item = MediaItem(
+            id: row.read<String>('id'),
+            sourceId: row.read<String>('source_id'),
+            streamId: row.read<String>('stream_id'),
+            name: row.read<String>('name'),
+            streamUrl: '', // VOD detail routes resolve the full item by ID.
+            kind: kind,
+            categoryId: row.readNullable<String>('category_id'),
+            categoryName: row.readNullable<String>('category_name'),
+            year: row.readNullable<int>('year'),
+            addedAt: row.readNullable<DateTime>('added_at'),
+          );
+          if (!showAdult && isAdult(item)) continue;
+          if (previewOnly) {
+            batch.add(item);
+          } else {
+            index.add((row.read<int>('position'), item));
+          }
+        }
+        if (previewOnly) recent = _recent([...recent, ...batch], 6);
+        lastId = rows.last.read<String>('id');
+        if (rows.length < batchSize) break;
+        await Future<void>.delayed(Duration.zero);
+      }
+      if (disposed) return <MediaItem>[];
+      if (previewOnly) return recent;
+      index.sort((a, b) {
+        final byPosition = a.$1.compareTo(b.$1);
+        return byPosition != 0 ? byPosition : a.$2.id.compareTo(b.$2.id);
+      });
+      return index.map((e) => e.$2).toList();
+    });
+  },
+);
+
+// Only visible TV tiles ask for their artwork; no full-table detail map.
+final _tvArtworkProvider =
+    StreamProvider.autoDispose.family<(String?, String?), String>((ref, id) {
+  final db = ref.watch(databaseProvider);
+  return db.customSelect(
+    "SELECT COALESCE(NULLIF(d.cover_url, ''), c.logo_url) AS logo, "
+    "COALESCE(NULLIF(d.backdrop_url, ''), c.backdrop_url) AS backdrop "
+    'FROM cached_channels c LEFT JOIN cached_details d ON d.id = c.id '
+    'WHERE c.id = ? LIMIT 1',
+    variables: [drift.Variable<String>(id)],
+    readsFrom: {db.cachedChannels, db.cachedDetails},
+  ).watch().map((rows) {
+    if (rows.isEmpty) return (null, null);
+    return (
+      rows.first.readNullable<String>('logo'),
+      rows.first.readNullable<String>('backdrop'),
+    );
+  });
+});
+
+List<MediaItem> _tvRecentBounded(List<MediaItem> items, int limit) {
+  var best = <MediaItem>[];
+  for (var offset = 0; offset < items.length; offset += 256) {
+    final end = math.min(offset + 256, items.length).toInt();
+    best = _recent([...best, ...items.getRange(offset, end)], limit);
+  }
+  return best;
+}
+
 class TvHomePage extends ConsumerWidget {
   const TvHomePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final movies = ref.watch(libraryItemsProvider(
-      LibraryItemsArgs(kind: MediaKind.movie, sourceId: null),
-    ));
-    final series = ref.watch(libraryItemsProvider(
-      LibraryItemsArgs(kind: MediaKind.series, sourceId: null),
-    ));
-    final m = _recent(movies.value ?? const <MediaItem>[], 6);
-    final s = _recent(series.value ?? const <MediaItem>[], 6);
+    final movies = ref.watch(_tvCatalogProvider((MediaKind.movie, true)));
+    final series = ref.watch(_tvCatalogProvider((MediaKind.series, true)));
+    final m = movies.isLoading ? const <MediaItem>[] :
+        (movies.value ?? const <MediaItem>[]);
+    final s = series.isLoading ? const <MediaItem>[] :
+        (series.value ?? const <MediaItem>[]);
     final preview = <MediaItem>[
       for (var i = 0; i < math.max(m.length, s.length); i++) ...[
         if (i < m.length) m[i],
@@ -99,12 +210,15 @@ class TvBrowsePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final data = ref.watch(libraryItemsProvider(
-      LibraryItemsArgs(kind: kind, sourceId: null),
-    ));
+    final data = kind == MediaKind.live
+        ? ref.watch(libraryItemsProvider(
+            LibraryItemsArgs(kind: kind, sourceId: null),
+          ))
+        : ref.watch(_tvCatalogProvider((kind, false)));
     final favorites = ref.watch(favoritesProvider).value ?? const <String>{};
-    // libraryItemsProvider already applies the parental filter.
-    final items = data.value ?? const <MediaItem>[];
+    // Keep the existing live path; hide stale VOD while the filter reloads.
+    final items = kind != MediaKind.live && data.isLoading
+        ? const <MediaItem>[] : (data.value ?? const <MediaItem>[]);
     final groups = <String, List<MediaItem>>{};
     for (final i in items) {
       final name = i.categoryName?.trim() ?? '';
@@ -121,7 +235,7 @@ class TvBrowsePage extends ConsumerWidget {
       _TvEntry('favorites', ref.tr('nav.favorites'), icon: Icons.favorite_border,
           items: items.where((i) => favorites.contains(i.id)).toList()),
       if (kind != MediaKind.live)
-        _TvEntry('recent', ref.tr('vod.recentlyAdded'), items: _recent(items, 120)),
+        _TvEntry('recent', ref.tr('vod.recentlyAdded'), items: _tvRecentBounded(items, 120)),
       for (final e in groups.entries)
         _TvEntry('category:${e.key}', e.key, items: e.value),
     ];
@@ -420,7 +534,7 @@ class _TvSplitState extends State<_TvSplit> {
   );
 }
 
-class _TvTile extends StatelessWidget {
+class _TvTile extends ConsumerWidget {
   final MediaItem item;
   final bool live, selected;
   final VoidCallback onTap;
@@ -435,15 +549,18 @@ class _TvTile extends StatelessWidget {
     return uri != null && (uri.scheme == 'http' || uri.scheme == 'https') ? url : null;
   }
 
-  Widget _image() {
-    final logo = _safeUrl(item.logoUrl);
-    final backdrop = _safeUrl(item.backdropUrl);
+  Widget _image(WidgetRef ref) {
+    final artwork = !live && item.logoUrl == null && item.backdropUrl == null
+        ? ref.watch(_tvArtworkProvider(item.id)).value : null;
+    final logo = _safeUrl(artwork?.$1 ?? item.logoUrl);
+    final backdrop = _safeUrl(artwork?.$2 ?? item.backdropUrl);
     final fallback = Center(child: Icon(live ? Icons.live_tv : Icons.movie_outlined,
         color: Colors.white54, size: 30));
     Widget load(String url, Widget error) => CachedNetworkImage(
       imageUrl: url, fit: live ? BoxFit.contain : BoxFit.cover,
-      memCacheWidth: live ? 160 : 240,
-      maxWidthDiskCache: live ? 240 : 360,
+      memCacheWidth: 160,
+      memCacheHeight: live ? null : 240,
+      maxWidthDiskCache: 240,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       placeholder: (_, _) => fallback, errorWidget: (_, _, _) => error,
@@ -454,7 +571,7 @@ class _TvTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context, WidgetRef ref) => GestureDetector(
     onTap: onTap,
     child: Container(
       clipBehavior: Clip.antiAlias,
@@ -463,7 +580,7 @@ class _TvTile extends StatelessWidget {
         border: Border.all(color: selected ? _gold : Colors.white12, width: selected ? 3 : 1),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(child: _image()),
+        Expanded(child: _image(ref)),
         Container(color: selected ? _gold : const Color(0xFF18181E),
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
           child: Text(item.displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
