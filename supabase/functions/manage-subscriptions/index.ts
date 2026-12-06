@@ -83,16 +83,43 @@ Deno.serve(async (req) => {
         if(error){playbackAvailable=false;playback.clear();break;}
         for(const p of data??[])playback.set(p.device_id,p);
       }
-      return reply({playback_available:playbackAvailable,subscriptions:subscriptions.map(s=>({
+      // PLAYBACK_ADMIN_CONSENT_V5
+      const consent = new Set<string>();
+      let consentAvailable = true;
+      for (let i=0;i<ids.length;i+=100) {
+        const {data,error}=await db.from('playback_consent')
+          .select('device_id,subscription_id').in('device_id',ids.slice(i,i+100));
+        if(error){consentAvailable=false;consent.clear();break;}
+        for(const c of data??[])consent.add(c.device_id+':'+c.subscription_id);
+      }
+      return reply({consent_available:consentAvailable,playback_available:playbackAvailable,subscriptions:subscriptions.map(s=>({
         ...s,
         first_link_at:(s.subscription_devices??[]).map(d=>d.created_at).filter(Boolean).sort()[0]??null,
         subscription_devices:(s.subscription_devices??[]).map(d=>({
           device_id:d.device_id,is_blocked:d.is_blocked,
           last_seen:devices.get(d.device_id)?.last_seen??null,
           registered_blocked:devices.get(d.device_id)?.is_blocked??false,
+          playback_consent: consentAvailable ? consent.has(d.device_id+':'+s.id) : null,
           playback: s.status==='active' && Date.parse(s.expires_at)>Date.now() && !d.is_blocked && devices.get(d.device_id)?.is_blocked===false && playback.get(d.device_id)?.subscription_id===s.id ? playback.get(d.device_id) : null
         }))
       }))});
+    }
+
+    if (["playback_consent_grant", "playback_consent_revoke"].includes(action)) {
+      const sid=body.subscription_id, did=body.device_id;
+      if(typeof sid!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid) || typeof did!=="string" || !/^[A-Z0-9-]{12,64}$/.test(did)) return reply({error:"Invalid identifiers"},400);
+      if(action==="playback_consent_revoke"){
+        const {error}=await db.from("playback_consent").delete().eq("subscription_id",sid).eq("device_id",did);
+        return error ? reply({error:"Consent revocation failed"},500) : reply({ok:true});
+      }
+      if(body.confirmed_customer_consent!==true) return reply({error:"Explicit customer consent required"},400);
+      const {data:sub,error:se}=await db.from("subscriptions").select("id").eq("id",sid).eq("status","active").gt("expires_at",new Date().toISOString()).maybeSingle();
+      const {data:link,error:le}=await db.from("subscription_devices").select("device_id").eq("subscription_id",sid).eq("device_id",did).eq("is_blocked",false).maybeSingle();
+      const {data:device,error:de}=await db.from("registered_devices").select("device_id").eq("device_id",did).eq("is_blocked",false).maybeSingle();
+      if(se||le||de)return reply({error:"Database error"},500);
+      if(!sub||!link||!device)return reply({error:"Inactive subscription or device"},403);
+      const {error}=await db.from("playback_consent").upsert({subscription_id:sid,device_id:did},{onConflict:"device_id,subscription_id",ignoreDuplicates:true});
+      return error ? reply({error:"Consent recording failed"},500) : reply({ok:true});
     }
 
     if (["delete", "disable", "enable", "renew"].includes(action)) {

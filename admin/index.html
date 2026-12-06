@@ -424,6 +424,26 @@ tr.dataset.online=String(devices.some(d=>dashOnline(d,sub)));
 const mobileInfo=document.createElement('span');mobileInfo.className='dash-mobile-info';mobileInfo.textContent=info.textContent+' · '+(expired?'منتهي':remaining(sub).replace(' تقريباً',''));nameCell.append(mobileInfo);
 const mobilePresence=document.createElement('span');mobilePresence.className='dash-mobile-presence';presenceCell.append(mobilePresence);
 compactManage(actionCell,card,name,deviceCell,dates,presenceCell);
+// PLAYBACK_ADMIN_CONSENT_V5: only record consent already given by the customer.
+for(const d of devices){
+ const section=document.createElement('div');section.style.margin='10px 0';
+ const title=document.createElement('p');title.textContent='موافقة مشاركة المشاهدة · '+d.device_id;title.style.overflowWrap='anywhere';
+ const state=document.createElement('p');state.textContent=d.playback_consent===true?'موافقة مسجلة':d.playback_consent===false?'لا توجد موافقة':'حالة الموافقة غير متاحة';
+ const grant=document.createElement('button');grant.textContent='تسجيل موافقة العميل';
+ grant.disabled=r.consent_available!==true||d.playback_consent!==false||dashState(sub)!=='active'||d.is_blocked||d.registered_blocked;
+ const revoke=document.createElement('button');revoke.textContent='سحب موافقة المشاركة';revoke.disabled=r.consent_available!==true||d.playback_consent!==true;
+ grant.onclick=async()=>{
+  if(!confirm('هل وافق العميل فعلياً وبصورة اختيارية بعد إعلامه بمشاركة اسم المحتوى الحالي ومدة تشغيله مع الإدارة، وبحقه في سحب الموافقة دون التأثير على اشتراكه؟ لا تسجل الموافقة إن لم تحصل عليها.'))return;
+  grant.disabled=true;
+  try{await request('/functions/v1/manage-subscriptions',{action:'playback_consent_grant',subscription_id:sub.id,device_id:d.device_id,confirmed_customer_consent:true},token);await loadSubs();}catch(e){alert(e.message);grant.disabled=false;}
+ };
+ revoke.onclick=async()=>{
+  if(!confirm('سحب الموافقة وحذف المشاهدة الحالية لهذا الجهاز؟ لن يتأثر اشتراكه.'))return;
+  revoke.disabled=true;
+  try{await request('/functions/v1/manage-subscriptions',{action:'playback_consent_revoke',subscription_id:sub.id,device_id:d.device_id},token);await loadSubs();}catch(e){alert(e.message);revoke.disabled=false;}
+ };
+ section.append(title,state,grant,revoke);card.append(section);
+}
 const btn=document.createElement('button');
 btn.textContent=sub.status==='blocked'?'إعادة التفعيل':'إيقاف الاشتراك';
 btn.disabled=sub.status==='pending'||expired;
