@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -51,12 +52,23 @@ class _ActivationGateState
       if (!mounted) return;
       if (id != deviceId) setState(() => id = deviceId);
 
-      if (!registered) {
-        await service.register(isTv: widget.isTv);
+      // A successful device-status already authenticates the registered
+      // device. Only register if the server cannot authenticate it yet.
+      // A blocked device still has to pass the same server-side status check.
+      Map<String, dynamic> result;
+      final authClock = Stopwatch()..start();
+      try {
+        result = await service.status();
         registered = true;
+      } on DioException catch (e) {
+        if (registered || e.response?.statusCode != 403) rethrow;
+        if (!mounted) return;
+        await service.register(isTv: widget.isTv);
+        if (!mounted) return;
+        registered = true;
+        result = await service.status();
       }
-
-      final result = await service.status();
+      debugPrint('[FAST_START] activation status: ${authClock.elapsedMilliseconds} ms');
       if (!mounted) return;
 
       if (result['status'] != 'active') {

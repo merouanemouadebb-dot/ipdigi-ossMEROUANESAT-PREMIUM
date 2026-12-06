@@ -79,6 +79,37 @@ final _tvCatalogProvider =
       readsFrom: {db.cachedChannels},
     ).watch().asyncMap((_) async {
       if (disposed) return <MediaItem>[];
+      // Home previews are intentionally bounded. The full catalogue below
+      // remains unchanged for category browsing and playback.
+      if (previewOnly) {
+        final rows = await db.customSelect(
+          'SELECT id, source_id, stream_id, name, category_id, '
+          'category_name, year, added_at FROM cached_channels '
+          'WHERE kind = ? AND series_id IS NULL '
+          'ORDER BY added_at DESC, year DESC, id LIMIT 256',
+          variables: [drift.Variable<String>(kind.name)],
+          readsFrom: {db.cachedChannels},
+        ).get();
+        if (disposed) return <MediaItem>[];
+        final items = <MediaItem>[];
+        for (final row in rows) {
+          final item = MediaItem(
+            id: row.read<String>('id'),
+            sourceId: row.read<String>('source_id'),
+            streamId: row.read<String>('stream_id'),
+            name: row.read<String>('name'),
+            streamUrl: '',
+            kind: kind,
+            categoryId: row.readNullable<String>('category_id'),
+            categoryName: row.readNullable<String>('category_name'),
+            year: row.readNullable<int>('year'),
+            addedAt: row.readNullable<DateTime>('added_at'),
+          );
+          if (!showAdult && isAdult(item)) continue;
+          items.add(item);
+        }
+        return _recent(items, 6);
+      }
       final index = <(int, MediaItem)>[];
       var recent = <MediaItem>[];
       String? lastId;
