@@ -21,3 +21,6 @@ jobs:
 
       - name: Deploy Admin V3
         run: supabase functions deploy manage-subscriptions --project-ref xmexwbhxliprkisbilsz --yes
+
+      - name: Deploy Playback Presence V5
+        run: supabase functions deploy playback-presence --project-ref xmexwbhxliprkisbilsz --yes
