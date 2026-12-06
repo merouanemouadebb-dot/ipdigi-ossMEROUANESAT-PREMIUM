@@ -5,7 +5,7 @@
 <title>MEROUANESAT ADMIN</title>
 <style>
 body{background:#101010;color:#fff;font-family:Arial;padding:20px}
-main{max-width:450px;margin:auto}
+main{max-width:1400px;margin:auto} #login{max-width:420px;margin:auto} body{margin:0}
 h1,h2{color:#D4AF37;text-align:center}
 input,select,button{box-sizing:border-box;width:100%;padding:14px;margin:7px 0;border-radius:8px;font-size:16px}
 input,select{background:#222;color:white;border:1px solid #555}
@@ -24,6 +24,59 @@ button:disabled{opacity:.5}
 #security p{font-size:13px;color:#bbb}
 #subscriptions{margin-top:14px}
 [hidden]{display:none!important}
+
+/* Admin table v4 */
+#panel,#security{margin-top:14px} #panel details>summary,#security summary{cursor:pointer;color:#D4AF37;font-weight:bold;padding:12px 0}
+#panel #activate{max-width:320px} #panel>button{width:auto;padding:10px 18px}
+#msg{position:sticky;bottom:8px;z-index:2;background:#181818;border-radius:8px;padding:8px} #msg:empty{display:none}
+.dash-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0 16px}
+.dash-stat{background:#222;border:1px solid #3c3525;border-radius:10px;padding:14px;min-width:0}
+.dash-stat span{display:block;color:#ccc;font-size:13px}.dash-stat b{display:block;color:#D4AF37;font-size:26px;margin-top:8px}
+.dash-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.dash-tools input{flex:2 1 220px;min-width:0}.dash-tools select{flex:1 1 150px;min-width:0}.dash-tools button{width:auto;padding:12px 18px}
+#sublist{overflow-x:auto;max-width:100%}.dash-table{width:100%;min-width:1050px;border-collapse:separate;border-spacing:0;text-align:right;font-size:14px}
+.dash-table th{background:#29241a;color:#e9d69b;padding:13px 12px;white-space:nowrap;text-align:right}.dash-table td{border-bottom:1px solid #333;padding:11px 12px;vertical-align:top;background:#181818}.dash-table tr:nth-child(even) td{background:#1d1d1d}
+.dash-table th:first-child,.dash-table td:first-child{position:sticky;right:0;z-index:1;min-width:110px;max-width:160px;overflow-wrap:anywhere;border-left:1px solid #393939}
+.dash-table td:nth-child(3){min-width:195px;max-width:230px}.dash-table td:nth-child(4){min-width:170px}.dash-table td:nth-child(5){min-width:155px}.dash-table td:nth-child(7){min-width:95px}
+.dash-status{display:inline-block;border:1px solid #555;border-radius:6px;padding:5px 9px;white-space:nowrap;color:#ddd}.dash-status[data-state="active"]{color:#94e2a5;border-color:#375b40}.dash-status[data-state="expired"],.dash-status[data-state="blocked"]{color:#ffaaaa;border-color:#733c42}
+.dash-table .sub-device{display:block;margin:0 0 8px}.dash-table .sub-device code{display:block;font-size:11px}.dash-table .sub-device button{font-size:12px;padding:5px 10px;margin-top:5px}.dash-table .presence{line-height:1.7}.dash-table .presence[data-online="false"]{color:#bbb}
+.dash-watch{color:#b4b4b4;font-size:12px}.dash-actions{min-width:84px}.dash-actions summary{cursor:pointer;color:#D4AF37;font-weight:bold;white-space:nowrap;padding:8px 0}.dash-actions[open]{min-width:230px}.dash-actions button,.dash-actions select,.dash-actions input{font-size:13px;padding:9px;margin:4px 0}.dash-actions form{min-width:220px}
+.dash-note{font-size:12px;color:#bbb;margin:8px 0}.dash-count{color:#ddd;font-size:13px}
+@media(max-width:600px){body{padding:10px}section{padding:12px}h1{font-size:23px}h2{font-size:19px}.dash-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-stat{padding:10px}.dash-table th:first-child,.dash-table td:first-child{min-width:90px;max-width:110px}.dash-tools button{width:100%}}
+
+/* Admin V4.1 compact responsive layout */
+#subscriptions {min-width:0}
+#msg {position:static; padding:4px; margin:8px 0; font-size:13px}
+.dash-table th,.dash-table td {padding:6px 8px;vertical-align:middle;line-height:1.35}
+.dash-table .sub-detail,.dash-table .presence {margin:0;line-height:1.35;font-size:12px}
+.dash-table th:first-child,.dash-table td:first-child {position:static;min-width:0;max-width:none}
+.dash-table .sub-device {margin:0 0 3px}
+.dash-table .dash-status {padding:2px 5px;font-size:11px}
+.dash-manage {width:auto;margin:0;padding:6px 9px;font-size:14px;min-height:34px}
+.dash-mobile-info,.dash-mobile-presence {display:none}
+.dash-dialog {box-sizing:border-box;width:min(92vw,440px);max-height:85vh;overflow:auto;background:#181818;color:white;border:1px solid #65552b;border-radius:14px;padding:14px;direction:rtl}
+.dash-dialog::backdrop {background:#000a}
+.dash-dialog .dash-actions {min-width:0!important}
+.dash-dialog .dash-actions>summary {display:none}
+.dash-dialog h3 {margin:4px 0 10px;color:#D4AF37;overflow-wrap:anywhere}
+.dash-dialog .dash-close {width:auto;float:left;margin:0;padding:6px 12px}
+.dash-dialog .sub-device {margin:6px 0}
+.dash-dialog .sub-detail,.dash-dialog .presence {font-size:12px;margin:4px 0}
+@media(max-width:760px){
+ body{padding:4px} #subscriptions{padding:7px}
+ .dash-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0}
+ .dash-stat{padding:7px}.dash-stat span{font-size:11px}.dash-stat b{font-size:20px;margin-top:3px}
+ .dash-tools{gap:4px}.dash-tools input,.dash-tools select,.dash-tools button{padding:8px;font-size:13px;margin:2px 0;min-height:36px}
+ .dash-table{min-width:0;width:100%;table-layout:fixed;font-size:12px}
+ .dash-table th,.dash-table td{padding:6px 4px;white-space:normal;overflow-wrap:anywhere;min-width:0!important;max-width:none!important}
+ .dash-table th:nth-child(2),.dash-table td:nth-child(2),.dash-table th:nth-child(3),.dash-table td:nth-child(3),.dash-table th:nth-child(4),.dash-table td:nth-child(4){display:none}
+ .dash-table th:nth-child(1){width:35%}.dash-table th:nth-child(5){width:23%}.dash-table th:nth-child(6){width:28%}.dash-table th:nth-child(7){width:14%}
+ .dash-table td:nth-child(5) .presence{display:none}.dash-mobile-presence{display:block;font-size:11px;color:#aaa}
+ tr[data-online="true"] .dash-mobile-presence{color:#9fd5ac}
+ .dash-mobile-info{display:block;font-weight:normal;font-size:10px;color:#aaa;margin-top:3px;line-height:1.4}
+ .dash-manage{min-width:30px;padding:4px 7px;font-size:17px}
+ .dash-note{font-size:11px;margin:4px 0}
+}
+
 </style>
 <main>
 <h1>MEROUANESAT</h1>
@@ -34,7 +87,7 @@ button:disabled{opacity:.5}
 <button onclick="loginAdmin()">تسجيل الدخول</button>
 </section>
 <section id="panel" hidden>
-<h2>تفعيل جهاز</h2>
+<details><summary>＋ تفعيل جهاز جديد</summary>
 <input id="device" placeholder="DEVICE ID">
 <input id="customer" placeholder="اسم العميل">
 <select id="type">
@@ -52,9 +105,28 @@ button:disabled{opacity:.5}
 <option value="8760">سنة</option>
 </select>
 <button id="activate" onclick="activateDevice()">تفعيل الاشتراك</button>
+</details>
 <button onclick="logoutAdmin()">تسجيل الخروج</button>
 </section>
 
+
+<section id="subscriptions" hidden>
+<h2>إدارة الاشتراكات</h2>
+<div class="dash-stats" aria-label="إحصائيات الاشتراكات">
+<div class="dash-stat"><span>إجمالي الاشتراكات</span><b id="dashTotal">—</b></div>
+<div class="dash-stat"><span>الاشتراكات النشطة</span><b id="dashActive">—</b></div>
+<div class="dash-stat"><span>اشتراكات باتصال حديث</span><b id="dashOnline">—</b></div>
+<div class="dash-stat"><span>الاشتراكات المنتهية</span><b id="dashExpired">—</b></div>
+</div>
+<div class="dash-tools">
+<input id="dashSearch" type="search" placeholder="البحث بالاسم أو ID" aria-label="البحث بالاسم أو ID">
+<select id="dashFilter" aria-label="تصفية الاشتراكات"><option value="all">جميع الاشتراكات</option><option value="active">نشط</option><option value="online">اتصال حديث</option><option value="expired">منتهي</option><option value="blocked">متوقف</option><option value="pending">قيد التفعيل</option></select>
+<button onclick="loadSubs()">↻ تحديث القائمة</button>
+</div>
+<div id="dashCount" class="dash-count" aria-live="polite"></div>
+<p class="dash-note">اضغط ⋮ للتفاصيل والإدارة. الاتصال الحديث لا يعني أن العميل يشاهد الآن.</p>
+<div id="sublist"></div>
+</section>
 <section id="security" hidden>
 <h2>إعدادات الأمان</h2>
 <button onclick="el('passwordForm').hidden=!el('passwordForm').hidden">تغيير كلمة المرور</button>
@@ -65,11 +137,6 @@ button:disabled{opacity:.5}
 <button id="changePassword" onclick="changeAdminPassword()">حفظ كلمة المرور</button>
 <p>بعد التغيير يجب تسجيل الدخول مجدداً. تسجيل خروج تلقائي بعد 15 دقيقة من عدم النشاط.</p>
 </div>
-</section>
-<section id="subscriptions" hidden>
-<h2>إدارة الاشتراكات</h2>
-<button onclick="loadSubs()">تحديث القائمة</button>
-<div id="sublist"></div>
 </section>
 <p id="msg"></p>
 </main>
@@ -123,6 +190,8 @@ async function logoutAdmin(){
  clearTimeout(idleTimer);clearTimeout(expiryTimer);clearInterval(presenceTimer);
  for(const id of ['panel','security','subscriptions'])el(id).hidden=true;
  el('sublist').replaceChildren();
+  el('dashSearch').value='';el('dashFilter').value='all';el('dashCount').textContent='';
+  for(const id of ['dashTotal','dashActive','dashOnline','dashExpired'])el(id).textContent='—';
  for(const id of ['password','currentPassword','newPassword','confirmPassword','url','username','pass'])el(id).value='';
  el('passwordForm').hidden=true;
  el('login').hidden=false;
@@ -212,8 +281,63 @@ function presenceLabel(d,sub){
  const t=Date.parse(d.last_seen||'');
  if(!Number.isFinite(t))return 'حالة الاتصال غير معروفة';
  const age=Math.max(0,Date.now()-t);
- return (age<=60000?'🟢 اتصال حديث':'⚪ لا يوجد اتصال حديث')+' | آخر اتصال: '+fmtDate(d.last_seen)+' | المشاهدة غير متاحة بعد';
+ return (age<=60000?'🟢 اتصال حديث':'⚪ لا يوجد اتصال حديث')+' | آخر اتصال: '+fmtDate(d.last_seen);
 }
+function dashState(s){
+ const end=Date.parse(s.expires_at||'');
+ return Number.isFinite(end)&&end<=Date.now()?'expired':s.status==='active'?'active':s.status==='blocked'?'blocked':s.status==='pending'?'pending':'unknown';
+}
+function dashOnline(d,s){
+ const t=Date.parse(d.last_seen||'');
+ return !d.is_blocked&&!d.registered_blocked&&dashState(s)==='active'&&Number.isFinite(t)&&Date.now()-t<=60000;
+}
+function dashCell(tr,content){const td=document.createElement('td');if(typeof content==='string')td.textContent=content;else if(content)td.append(content);tr.append(td);return td;}
+function dashTable(box){
+ const table=document.createElement('table');table.className='dash-table';
+ const head=table.createTHead().insertRow();
+ for(const name of ['العميل','الاشتراك','معرّف الجهاز ID','الصلاحية','الاتصال','المشاهدة','⋮']){const th=document.createElement('th');th.scope='col';th.textContent=name;head.append(th);}
+ box.append(table);return table.createTBody();
+}
+
+function compactPresence(row){
+ const n=row.querySelector('.dash-mobile-presence');if(!n)return;
+ const p=[...row.querySelectorAll('td:nth-child(5) [data-presence]')];
+ n.textContent=row.dataset.online==='true'?'● حديث':p.some(x=>x.textContent.includes('تعذر'))?'تعذر التحديث':p.some(x=>x.textContent.includes('غير معروفة'))?'غير معروف':p.length?'غير حديث':'—';
+}
+function compactManage(cell,card,name,deviceCell,dates,presenceCell){
+ const button=document.createElement('button');button.className='dash-manage';button.textContent='⋮';button.title='إدارة '+name;button.setAttribute('aria-label','إدارة '+name);
+ const dialog=document.createElement('dialog');dialog.className='dash-dialog';
+ const close=document.createElement('button');close.className='dash-close';close.textContent='إغلاق';close.onclick=()=>dialog.close();
+ const title=document.createElement('h3');title.textContent=name;
+ const meta=document.createElement('div');
+ card.open=true;dialog.append(close,title,meta,card);cell.append(button,dialog);
+ button.onclick=()=>{
+   const dev=deviceCell.cloneNode(true);for(const b of dev.querySelectorAll('button')){const id=b.parentElement.querySelector('code')?.textContent;if(id)b.onclick=()=>copyDeviceId(id);}
+   const detail=presenceCell.cloneNode(true);for(const n of detail.querySelectorAll('[data-presence]')){n.removeAttribute('data-presence');n.removeAttribute('data-subscription');}
+   const mobile=detail.querySelector('.dash-mobile-presence');if(mobile)mobile.remove();
+   const devices=document.createElement('div');devices.append(...dev.childNodes);const connection=document.createElement('div');connection.append(...detail.childNodes);
+   meta.replaceChildren(dates.cloneNode(true),devices,connection);dialog.showModal();
+ };
+ dialog.addEventListener('close',()=>{const cancel=card.querySelector('.cancel');if(cancel)cancel.click();meta.replaceChildren();});
+}
+
+function dashFilterRows(){
+ const rows=[...el('sublist').querySelectorAll('tr[data-subrow]')];
+ const q=el('dashSearch').value.trim().toLowerCase(), filter=el('dashFilter').value;
+ let shown=0;
+ for(const row of rows){compactPresence(row);const match=(!q||row.dataset.search.includes(q))&&(filter==='all'||(filter==='online'?row.dataset.online==='true':row.dataset.state===filter));row.hidden=!match;if(match)shown++;}
+ el('dashCount').textContent='عرض '+shown+' من '+rows.length+' اشتراك';
+}
+function dashStats(){
+ const rows=[...el('sublist').querySelectorAll('tr[data-subrow]')];
+ el('dashTotal').textContent=rows.length;
+ el('dashActive').textContent=rows.filter(r=>r.dataset.state==='active').length;
+ el('dashOnline').textContent=rows.filter(r=>r.dataset.online==='true').length;
+ el('dashExpired').textContent=rows.filter(r=>r.dataset.state==='expired').length;
+ dashFilterRows();
+}
+el('dashSearch').addEventListener('input',dashFilterRows);
+el('dashFilter').addEventListener('change',dashFilterRows);
 let presenceBusy=false;
 async function refreshPresence(){
  if(!token||presenceBusy)return;
@@ -226,27 +350,37 @@ async function refreshPresence(){
    const s=byId.get(node.dataset.subscription);
    const d=s?.subscription_devices?.find(x=>x.device_id===node.dataset.presence);
    node.textContent=d?presenceLabel(d,s):'لم يعد الجهاز مرتبطاً';
+   node.dataset.online=String(Boolean(d&&dashOnline(d,s)));
   }
+  for(const row of el('sublist').querySelectorAll('tr[data-subrow]')){row.dataset.online=String([...row.querySelectorAll('[data-presence]')].some(n=>n.dataset.online==='true'));}
+  dashStats();
  }catch(_){
-  if(token===auth)for(const node of el('sublist').querySelectorAll('[data-presence]'))node.textContent='تعذر تحديث حالة الاتصال';
+  if(token===auth){for(const node of el('sublist').querySelectorAll('[data-presence]')){node.textContent='تعذر تحديث حالة الاتصال';node.dataset.online='false';}for(const row of el('sublist').querySelectorAll('tr[data-subrow]'))row.dataset.online='false';dashFilterRows();el('dashOnline').textContent='—';}
  }finally{presenceBusy=false;}
 }
 async function loadSubs(){
 const auth=token;if(!auth)return;
 const box=el('sublist');
 box.textContent='جاري التحميل...';
+ el('dashCount').textContent='';for(const id of ['dashTotal','dashActive','dashOnline','dashExpired'])el(id).textContent='—';
 try{
 const r=await request('/functions/v1/manage-subscriptions',{action:'list'},auth);
 if(token!==auth)return;
 box.replaceChildren();
+const tbody=dashTable(box);
 for(const sub of r.subscriptions){
-const card=document.createElement('section');
-const info=document.createElement('p');
+const tr=tbody.insertRow();tr.dataset.subrow=sub.id;
+const card=document.createElement('details');card.className='dash-actions';
+const summary=document.createElement('summary');summary.textContent='⋮ الإدارة';card.append(summary);
+const info=document.createElement('span');
 const name=sub.customer_name||'عميل';
 const expired=Date.parse(sub.expires_at)<=Date.now();
 const status=sub.status==='blocked'?'متوقف':expired?'منتهي':sub.status==='active'?'نشط':sub.status==='pending'?'قيد التفعيل':sub.status;
-info.textContent=name+' | '+status;
-card.append(info);
+tr.dataset.state=dashState(sub);
+tr.dataset.search=[name,...(sub.subscription_devices||[]).map(d=>d.device_id)].join(' ').toLowerCase();
+const nameCell=dashCell(tr,name);nameCell.style.fontWeight='bold';
+info.textContent=tr.dataset.state==='expired'?'منتهي':status;info.className='dash-status';info.dataset.state=tr.dataset.state;dashCell(tr,info);
+const deviceCell=dashCell(tr,'');
 const dates=document.createElement('p');dates.className='sub-detail';
 const start=sub.activated_at||sub.first_link_at;
 for(const line of [
@@ -255,10 +389,13 @@ for(const line of [
  'المدة المتبقية: '+remaining(sub)]){
  const div=document.createElement('div');div.textContent=line;dates.append(div);
 }
-card.append(dates);
+dashCell(tr,dates);
+const presenceCell=dashCell(tr,'');
+const watchCell=dashCell(tr,'غير متاحة بعد');watchCell.className='dash-watch';
+const actionCell=dashCell(tr,'');
 const devices=Array.isArray(sub.subscription_devices)?sub.subscription_devices:[];
 if(!devices.length){
- const empty=document.createElement('p');empty.textContent='ID: لا يوجد جهاز مرتبط';card.append(empty);
+ const empty=document.createElement('p');empty.textContent='لا يوجد جهاز مرتبط';deviceCell.append(empty);presenceCell.textContent='—';
 }
 for(const d of devices){
  const row=document.createElement('div');row.className='sub-device';
@@ -267,9 +404,13 @@ for(const d of devices){
  const copy=document.createElement('button');copy.textContent='نسخ ID';copy.onclick=()=>copyDeviceId(d.device_id);
  row.append(label,code,copy);
  if(d.is_blocked){const status=document.createElement('span');status.textContent='جهاز محظور';row.append(status);}
- card.append(row);
- const p=document.createElement('p');p.className='presence';p.dataset.presence=d.device_id;p.dataset.subscription=sub.id;p.textContent=presenceLabel(d,sub);card.append(p);
+ deviceCell.append(row);
+ const p=document.createElement('p');p.className='presence';p.dataset.presence=d.device_id;p.dataset.subscription=sub.id;p.textContent=presenceLabel(d,sub);p.dataset.online=String(dashOnline(d,sub));presenceCell.append(p);
 }
+tr.dataset.online=String(devices.some(d=>dashOnline(d,sub)));
+const mobileInfo=document.createElement('span');mobileInfo.className='dash-mobile-info';mobileInfo.textContent=info.textContent+' · '+(expired?'منتهي':remaining(sub).replace(' تقريباً',''));nameCell.append(mobileInfo);
+const mobilePresence=document.createElement('span');mobilePresence.className='dash-mobile-presence';presenceCell.append(mobilePresence);
+compactManage(actionCell,card,name,deviceCell,dates,presenceCell);
 const btn=document.createElement('button');
 btn.textContent=sub.status==='blocked'?'إعادة التفعيل':'إيقاف الاشتراك';
 btn.disabled=sub.status==='pending'||expired;
@@ -414,9 +555,9 @@ finally{f('save').disabled=false;}
 };
 
 
-box.append(card);
 }
-}catch(e){box.textContent=e.message;}
+dashStats();
+}catch(e){if(token===auth){box.textContent=e.message;el('dashCount').textContent='تعذر تحميل الاشتراكات';}}
 }
 </script>
 </html>
