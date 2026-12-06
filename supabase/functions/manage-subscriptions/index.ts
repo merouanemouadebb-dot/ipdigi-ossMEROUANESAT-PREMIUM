@@ -74,13 +74,23 @@ Deno.serve(async (req) => {
         if(error)return reply({error:'Database error'},500);
         for(const d of data??[])devices.set(d.device_id,d);
       }
-      return reply({subscriptions:subscriptions.map(s=>({
+      const playback = new Map<string, {subscription_id:string,title:string,kind:string,elapsed_seconds:number,expires_at:string}>();
+      let playbackAvailable = true;
+      for (let i=0;i<ids.length;i+=100) {
+        const {data,error}=await db.from('playback_presence')
+          .select('device_id,subscription_id,title,kind,elapsed_seconds,expires_at')
+          .in('device_id',ids.slice(i,i+100)).gt('expires_at',new Date().toISOString());
+        if(error){playbackAvailable=false;playback.clear();break;}
+        for(const p of data??[])playback.set(p.device_id,p);
+      }
+      return reply({playback_available:playbackAvailable,subscriptions:subscriptions.map(s=>({
         ...s,
         first_link_at:(s.subscription_devices??[]).map(d=>d.created_at).filter(Boolean).sort()[0]??null,
         subscription_devices:(s.subscription_devices??[]).map(d=>({
           device_id:d.device_id,is_blocked:d.is_blocked,
           last_seen:devices.get(d.device_id)?.last_seen??null,
-          registered_blocked:devices.get(d.device_id)?.is_blocked??false
+          registered_blocked:devices.get(d.device_id)?.is_blocked??false,
+          playback: s.status==='active' && Date.parse(s.expires_at)>Date.now() && !d.is_blocked && devices.get(d.device_id)?.is_blocked===false && playback.get(d.device_id)?.subscription_id===s.id ? playback.get(d.device_id) : null
         }))
       }))});
     }

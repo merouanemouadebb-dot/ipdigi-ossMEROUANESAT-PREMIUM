@@ -291,6 +291,19 @@ function dashOnline(d,s){
  const t=Date.parse(d.last_seen||'');
  return !d.is_blocked&&!d.registered_blocked&&dashState(s)==='active'&&Number.isFinite(t)&&Date.now()-t<=60000;
 }
+function dashWatch(s, available){
+ if(!available)return 'غير متاحة';
+ if(!s||dashState(s)!=='active')return '—';
+ const parts=[];
+ for(const d of (s.subscription_devices||[])){
+  const p=d.playback;
+  if(d.is_blocked||d.registered_blocked||!p||Date.parse(p.expires_at)<=Date.now()||!Number.isFinite(Date.parse(p.expires_at)))continue;
+  const kind={live:'قناة',movie:'فيلم',series:'مسلسل'}[p.kind]||'محتوى';
+  const minutes=Math.floor(Math.max(0,Number(p.elapsed_seconds)||0)/60);
+  parts.push(kind+': '+String(p.title||'')+' · '+minutes+' د');
+ }
+ return parts.join(' | ')||'لا توجد مشاركة';
+}
 function dashCell(tr,content){const td=document.createElement('td');if(typeof content==='string')td.textContent=content;else if(content)td.append(content);tr.append(td);return td;}
 function dashTable(box){
  const table=document.createElement('table');table.className='dash-table';
@@ -352,10 +365,10 @@ async function refreshPresence(){
    node.textContent=d?presenceLabel(d,s):'لم يعد الجهاز مرتبطاً';
    node.dataset.online=String(Boolean(d&&dashOnline(d,s)));
   }
-  for(const row of el('sublist').querySelectorAll('tr[data-subrow]')){row.dataset.online=String([...row.querySelectorAll('[data-presence]')].some(n=>n.dataset.online==='true'));}
+  for(const row of el('sublist').querySelectorAll('tr[data-subrow]')){row.dataset.online=String([...row.querySelectorAll('[data-presence]')].some(n=>n.dataset.online==='true'));const w=row.querySelector('.dash-watch');if(w)w.textContent=dashWatch(byId.get(row.dataset.subrow),r.playback_available===true);}
   dashStats();
  }catch(_){
-  if(token===auth){for(const node of el('sublist').querySelectorAll('[data-presence]')){node.textContent='تعذر تحديث حالة الاتصال';node.dataset.online='false';}for(const row of el('sublist').querySelectorAll('tr[data-subrow]'))row.dataset.online='false';dashFilterRows();el('dashOnline').textContent='—';}
+  if(token===auth){for(const node of el('sublist').querySelectorAll('[data-presence]')){node.textContent='تعذر تحديث حالة الاتصال';node.dataset.online='false';}for(const row of el('sublist').querySelectorAll('tr[data-subrow]')){row.dataset.online='false';const w=row.querySelector('.dash-watch');if(w)w.textContent='تعذر التحديث';}dashFilterRows();el('dashOnline').textContent='—';}
  }finally{presenceBusy=false;}
 }
 async function loadSubs(){
@@ -391,7 +404,7 @@ for(const line of [
 }
 dashCell(tr,dates);
 const presenceCell=dashCell(tr,'');
-const watchCell=dashCell(tr,'غير متاحة بعد');watchCell.className='dash-watch';
+const watchCell=dashCell(tr,dashWatch(sub,r.playback_available===true));watchCell.className='dash-watch';
 const actionCell=dashCell(tr,'');
 const devices=Array.isArray(sub.subscription_devices)?sub.subscription_devices:[];
 if(!devices.length){
