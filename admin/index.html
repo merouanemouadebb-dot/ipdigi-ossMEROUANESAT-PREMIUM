@@ -444,6 +444,47 @@ for(const d of devices){
  };
  section.append(title,state,grant,revoke);card.append(section);
 }
+// ADMIN_ID_CHANGE_V6: one transfer button per currently linked device.
+for (const d of devices) {
+ const change=document.createElement('button');
+ change.type='button';
+ change.textContent='تغيير ID الجهاز' + (devices.length>1?' · '+d.device_id:'');
+ change.style.overflowWrap='anywhere';
+ change.onclick=async()=>{
+  const auth=token;
+  if(!auth)return;
+  const raw=window.prompt('أدخل ID الجهاز الجديد بعد فتح التطبيق عليه.\nID الحالي: '+d.device_id,'');
+  if(raw===null)return;
+  const next=raw.trim().toUpperCase();
+  if(!/^MR-[A-F0-9]{24}$/.test(next)||next===d.device_id){alert('أدخل ID جديداً صالحاً ومختلفاً عن الحالي');return;}
+  if(!window.confirm('نقل اشتراك '+name+' من '+d.device_id+' إلى '+next+'؟\nتبقى مدة الاشتراك وبيانات السيرفر كما هي. يتم فصل الجهاز القديم وإلغاء موافقة مشاركة المشاهدة المرتبطة به.'))return;
+  if(token!==auth)return;
+  change.disabled=true;
+  try{
+   const result=await request('/functions/v1/manage-subscriptions',{
+     action:'change_device_id',subscription_id:sub.id,
+     old_device_id:d.device_id,new_device_id:next,confirmed:true
+   },auth);
+   if(result.ok!==true)throw Error('Device transfer not confirmed');
+   if(token===auth){
+    const dialog=change.closest('dialog');if(dialog&&dialog.open)dialog.close();
+    el('dashSearch').value=next;
+    el('dashFilter').value='all';
+    await loadSubs();
+    el('msg').textContent='تم تغيير ID ونقل الاشتراك بنجاح';
+   }
+  }catch(e){
+   const messages={
+    'New device unavailable':'الجهاز الجديد غير مسجل أو محظور. افتح التطبيق عليه أولاً.',
+    'Old device not linked':'لم يعد الجهاز القديم مرتبطاً بهذا الاشتراك. حدّث القائمة.',
+    'New device already linked':'الجهاز الجديد مرتبط باشتراك بالفعل. لم يتم النقل.',
+    'Invalid device ID':'ID غير صالح.'
+   };
+   alert(messages[e.message]||'تعذر تأكيد النقل. حدّث القائمة وتحقق من ID قبل إعادة المحاولة.');
+  }finally{change.disabled=false;}
+ };
+ card.append(change);
+}
 const btn=document.createElement('button');
 btn.textContent=sub.status==='blocked'?'إعادة التفعيل':'إيقاف الاشتراك';
 btn.disabled=sub.status==='pending'||expired;

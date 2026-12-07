@@ -52,6 +52,35 @@ Deno.serve(async (req) => {
     if (!body || typeof body !== 'object') return reply({error:'Invalid request'},400);
     const action = body.action;
 
+    // ADMIN_ID_CHANGE_V6: authenticated administrator only.
+    if (action === "change_device_id") {
+      const sid = body.subscription_id;
+      const oldId = body.old_device_id;
+      const newId = body.new_device_id;
+      if (typeof sid !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid) ||
+          typeof oldId !== "string" || !/^[A-Z0-9-]{12,64}$/.test(oldId) ||
+          typeof newId !== "string" || !/^MR-[A-F0-9]{24}$/.test(newId) ||
+          oldId === newId || body.confirmed !== true) {
+        return reply({error:"Invalid device transfer"},400);
+      }
+      const {data,error} = await db.rpc("admin_change_device_id", {
+        p_subscription_id:sid,
+        p_old_device_id:oldId,
+        p_new_device_id:newId
+      });
+      if (error) {
+        const msg = error.message;
+        if (["New device unavailable", "Old device not linked", "New device already linked", "Invalid device ID"].includes(msg)) {
+          return reply({error:msg},409);
+        }
+        return reply({error:"Device transfer failed"},500);
+      }
+      if (data !== true) return reply({error:"Device transfer not confirmed"},409);
+      return reply({ok:true});
+    }
+
+
     if (action === "list") {
       const subscriptions = [];
       const pageSize = 100;
