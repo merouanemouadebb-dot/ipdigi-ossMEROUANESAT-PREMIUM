@@ -125,7 +125,18 @@ class XtreamApi {
     final res = await _dio.getUri<dynamic>(uri);
     final data = _decodeIfString(res.data);
     if (data is List) return data;
-    return const [];
+    // Some panels wrap their list instead of returning a bare array.
+    if (data is Map) {
+      for (final key in [action, 'data', 'results',
+        if (action.endsWith('_categories')) 'categories',
+        if (action.endsWith('_streams')) 'streams',
+        if (action == 'get_series') 'series']) {
+        final value = _decodeIfString(data[key]);
+        if (value is List) return value;
+      }
+    }
+    // Do not treat an unexpected/error response as a successful empty list.
+    throw FormatException('Unexpected Xtream list response: $action');
   }
 
   Future<List<MediaCategory>> liveCategories(XtreamSource src) async {
@@ -133,8 +144,8 @@ class XtreamApi {
     return data.map((raw) {
       final e = _safeMap(raw);
       return MediaCategory(
-        id: (e['category_id'] ?? '').toString(),
-        name: (e['category_name'] ?? '').toString(),
+        id: _categoryValue(e['category_id']) ?? '',
+        name: (e['category_name'] ?? '').toString().trim(),
         kind: MediaKind.live,
       );
     }).toList();
@@ -145,8 +156,8 @@ class XtreamApi {
     return data.map((raw) {
       final e = _safeMap(raw);
       return MediaCategory(
-        id: (e['category_id'] ?? '').toString(),
-        name: (e['category_name'] ?? '').toString(),
+        id: _categoryValue(e['category_id']) ?? '',
+        name: (e['category_name'] ?? '').toString().trim(),
         kind: MediaKind.movie,
       );
     }).toList();
@@ -157,8 +168,8 @@ class XtreamApi {
     return data.map((raw) {
       final e = _safeMap(raw);
       return MediaCategory(
-        id: (e['category_id'] ?? '').toString(),
-        name: (e['category_name'] ?? '').toString(),
+        id: _categoryValue(e['category_id']) ?? '',
+        name: (e['category_name'] ?? '').toString().trim(),
         kind: MediaKind.series,
       );
     }).toList();
@@ -181,9 +192,10 @@ class XtreamApi {
         name: (e['name'] ?? '').toString(),
         streamUrl: _liveStreamUrl(src, streamId).toString(),
         kind: MediaKind.live,
-        logoUrl: _emptyToNull(e['stream_icon'] as String?),
+        logoUrl: _firstArtwork(src, [e['stream_icon'], e['logo'],
+          e['logo_url'], e['icon'], e['cover'], e['tvg-logo']]),
         categoryId: _firstCategoryId(e),
-        categoryName: null,
+        categoryName: _categoryName(e),
         // Xtream's xmltv.php references programmes by `epg_channel_id`,
         // not `stream_id`. Capture it so the EPG lookup matches.
         epgChannelId: _emptyToNull(e['epg_channel_id']?.toString()),
@@ -211,8 +223,10 @@ class XtreamApi {
         name: (e['name'] ?? '').toString(),
         streamUrl: _vodStreamUrl(src, streamId, container).toString(),
         kind: MediaKind.movie,
-        logoUrl: _emptyToNull(e['stream_icon'] as String?),
+        logoUrl: _firstArtwork(src, [e['stream_icon'], e['logo'],
+          e['logo_url'], e['icon'], e['cover'], e['tvg-logo']]),
         categoryId: _firstCategoryId(e),
+        categoryName: _categoryName(e),
         plot: e['plot'] as String?,
         year: year,
         rating: rating,
@@ -248,8 +262,9 @@ class XtreamApi {
         name: (e['name'] ?? '').toString(),
         streamUrl: '',
         kind: MediaKind.series,
-        logoUrl: _emptyToNull(e['cover'] as String?),
-        backdropUrl: backdrop,
+        logoUrl: _firstArtwork(src, [e['cover'], e['stream_icon'],
+          e['logo'], e['logo_url'], e['icon']]),
+        backdropUrl: _firstArtwork(src, [backdrop]),
         // For `get_series` the Xtream panel sometimes returns only the
         // plural `category_ids: [5]` instead of a scalar `category_id`
         // (e.g. modern XC panels moved to the array form since a series can
@@ -257,6 +272,7 @@ class XtreamApi {
         // element is the fallback; otherwise every series gets
         // categoryId=null → categoryName=null → the sidebar lumps all under "Other".
         categoryId: _firstCategoryId(e),
+        categoryName: _categoryName(e),
         plot: e['plot'] as String?,
         year: year,
         rating: rating,
@@ -265,20 +281,55 @@ class XtreamApi {
     }).toList();
   }
 
-  /// Prefers the scalar `category_id`, otherwise the first element of the
-  /// plural `category_ids` array. Returns null if both are empty/null.
+  // V7: a zero/empty scalar must not hide a valid plural category.
+  static String? _categoryValue(dynamic raw) {
+    if (raw is! String && raw is! num) return null;
+    final value = raw.toString().trim();
+    if (value.isEmpty || value == '0' || value == '-1' ||
+        value.toLowerCase() == 'null') return null;
+    return value;
+  }
+
   static String? _firstCategoryId(Map<String, dynamic> e) {
-    final scalar = e['category_id'];
-    if (scalar != null) {
-      final s = scalar.toString();
-      if (s.isNotEmpty) return s;
+    final scalar = _categoryValue(e['category_id']);
+    if (scalar != null) return scalar;
+    final raw = e['category_ids'];
+    final decoded = raw is String ? _decodeIfString(raw) : raw;
+    final ids = decoded is List ? decoded :
+        (raw is String ? raw.split(',') : [raw]);
+    for (final id in ids) {
+      final value = _categoryValue(id);
+      if (value != null) return value;
     }
-    final ids = e['category_ids'];
-    if (ids is List && ids.isNotEmpty) {
-      final first = ids.first;
-      if (first != null) {
-        final s = first.toString();
-        if (s.isNotEmpty) return s;
+    return null;
+  }
+
+  static String? _categoryName(Map<String, dynamic> e) {
+    for (final raw in [e['category_name'], e['group-title'], e['group_title']]) {
+      if (raw is String) {
+        final name = raw.trim();
+        if (name.isNotEmpty && name.toLowerCase() != 'null') return name;
+      }
+    }
+    return null;
+  }
+
+  static String? _firstArtwork(XtreamSource src, List<dynamic> values) {
+    for (final raw in values) {
+      if (raw is! String) continue;
+      final value = raw.trim();
+      if (value.isEmpty || value == '0' || value.toLowerCase() == 'null') continue;
+      try {
+        final parsed = Uri.parse(value);
+        // Ignore non-URL placeholders. Resolve only plausible relative images.
+        if (!parsed.hasScheme && !value.startsWith('/') &&
+            !value.contains('/') && !value.contains('.')) continue;
+        final base = Uri.parse(src.url.endsWith('/') ? src.url : '${src.url}/');
+        final uri = parsed.hasScheme ? parsed : base.resolveUri(parsed);
+        if ((uri.scheme == 'http' || uri.scheme == 'https') &&
+            uri.host.isNotEmpty && uri.userInfo.isEmpty) return uri.toString();
+      } on FormatException {
+        continue;
       }
     }
     return null;
@@ -443,7 +494,7 @@ class XtreamApi {
   /// but categories didn't. If the body is a String we hand-decode it into the same pipeline.
   static dynamic _decodeIfString(dynamic v) {
     if (v is! String) return v;
-    final s = v.trim();
+    final s = v.trim().replaceFirst('\uFEFF', '').trim();
     if (s.isEmpty) return null;
     try {
       return jsonDecode(s);

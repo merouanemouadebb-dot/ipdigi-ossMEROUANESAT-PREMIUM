@@ -123,6 +123,9 @@ class SourceRepository {
     print(
       '[${AppConfig.I.appName}] _loadXtream streams live=${liveRaw.length} vod=${vodRaw.length} series=${seriesRaw.length} total=${all.length}',
     );
+    print('[V7] Xtream live metadata: total=${liveRaw.length} '
+        'categoryIds=${liveRaw.where((i) => i.categoryId != null).length} '
+        'logos=${liveRaw.where((i) => i.logoUrl != null).length}');
     await _cacheItems(src.id, all);
     // ignore: avoid_print
     print(
@@ -140,6 +143,8 @@ class SourceRepository {
     try {
       return await loader();
     } catch (_) {
+      // No URLs, usernames or passwords in diagnostic output.
+      print('[V7] Category request failed; retaining known metadata when possible');
       return const [];
     }
   }
@@ -208,6 +213,47 @@ class SourceRepository {
     // the side tables are untouched (which would give the user an empty
     // catalog + ghost history combination when they open the app).
     await _db.transaction(() async {
+      // V7: an incomplete refresh should not erase working artwork/categories.
+      // Read only lightweight metadata, and only when the incoming list lacks it.
+      if (items.isEmpty) return;
+      final needsMetadata = items.any((i) =>
+          (i.logoUrl?.trim().isEmpty ?? true) ||
+          (i.categoryName?.trim().isEmpty ?? true));
+      final previous = <String, QueryRow>{};
+      if (needsMetadata) {
+        final rows = await _db.customSelect(
+          'SELECT id, kind, category_id, category_name, logo_url '
+          'FROM cached_channels WHERE source_id = ? AND '
+          '(category_name IS NOT NULL OR category_id IS NOT NULL OR logo_url IS NOT NULL)',
+          variables: [Variable<String>(sourceId)],
+          readsFrom: {_db.cachedChannels},
+        ).get();
+        for (final row in rows) {
+          previous[row.read<String>('id')] = row;
+        }
+      }
+      String? nonEmpty(String? value) {
+        final s = value?.trim();
+        return s == null || s.isEmpty || s.toLowerCase() == 'null' ? null : s;
+      }
+      String? category(String? value) {
+        final s = nonEmpty(value);
+        return s == '0' || s == '-1' ? null : s;
+      }
+      MediaItem mergeMetadata(MediaItem i) {
+        final old = previous[i.id];
+        if (old == null || old.read<String>('kind') != i.kind.name) return i;
+        final currentId = category(i.categoryId);
+        final oldId = category(old.readNullable<String>('category_id'));
+        final sameCategory = currentId == null || currentId == oldId;
+        final currentName = nonEmpty(i.categoryName);
+        return i.copyWith(
+          logoUrl: nonEmpty(i.logoUrl) ?? nonEmpty(old.readNullable<String>('logo_url')),
+          categoryId: currentId ?? (currentName == null ? oldId : null),
+          categoryName: currentName ?? (sameCategory
+              ? nonEmpty(old.readNullable<String>('category_name')) : null),
+        );
+      }
       // 1) Main table: full wipe + reinsert. Channels/movies/series no
       //    longer in the source drop automatically.
       await (_db.delete(
@@ -215,7 +261,7 @@ class SourceRepository {
       )..where((t) => t.sourceId.equals(sourceId))).go();
       await _db.batch((batch) {
         for (var idx = 0; idx < items.length; idx++) {
-          final i = items[idx];
+          final i = mergeMetadata(items[idx]);
           batch.insert(
             _db.cachedChannels,
             CachedChannelsCompanion(

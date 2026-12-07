@@ -171,7 +171,8 @@ final _tvArtworkProvider =
     StreamProvider.autoDispose.family<(String?, String?), String>((ref, id) {
   final db = ref.watch(databaseProvider);
   return db.customSelect(
-    "SELECT COALESCE(NULLIF(d.cover_url, ''), c.logo_url) AS logo, "
+    "SELECT CASE WHEN c.kind = 'live' THEN COALESCE(NULLIF(c.logo_url, ''), d.cover_url) "
+    "ELSE COALESCE(NULLIF(d.cover_url, ''), c.logo_url) END AS logo, "
     "COALESCE(NULLIF(d.backdrop_url, ''), c.backdrop_url) AS backdrop "
     'FROM cached_channels c LEFT JOIN cached_details d ON d.id = c.id '
     'WHERE c.id = ? LIMIT 1',
@@ -581,10 +582,12 @@ class _TvTile extends ConsumerWidget {
   }
 
   Widget _image(WidgetRef ref) {
-    final artwork = !live && item.logoUrl == null && item.backdropUrl == null
+    final directLogo = _safeUrl(item.logoUrl);
+    final directBackdrop = _safeUrl(item.backdropUrl);
+    final artwork = directLogo == null && directBackdrop == null
         ? ref.watch(_tvArtworkProvider(item.id)).value : null;
-    final logo = _safeUrl(artwork?.$1 ?? item.logoUrl);
-    final backdrop = _safeUrl(artwork?.$2 ?? item.backdropUrl);
+    final logo = directLogo ?? _safeUrl(artwork?.$1);
+    final backdrop = directBackdrop ?? _safeUrl(artwork?.$2);
     final fallback = Center(child: Icon(live ? Icons.live_tv : Icons.movie_outlined,
         color: Colors.white54, size: 30));
     Widget load(String url, Widget error) => CachedNetworkImage(
