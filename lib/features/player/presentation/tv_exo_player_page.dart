@@ -14,6 +14,8 @@ class _TvExoPlayerPageState extends ConsumerState<_TvExoPlayerPage>
     with WidgetsBindingObserver {
   static const _viewType = 'com.example.ipdigi/tv_exo';
   final FocusNode _remote = FocusNode(debugLabel: 'tv-exo-remote');
+  // NOW_PLAYING_V6_LOCAL_CONSENT
+  late final PlaybackPresenceSession _presence;
   late final HistoryNotifier _history;
   MethodChannel? _channel;
   Timer? _poller, _hide;
@@ -30,6 +32,16 @@ class _TvExoPlayerPageState extends ConsumerState<_TvExoPlayerPage>
   void initState() {
     super.initState();
     _history = ref.read(historyProvider.notifier);
+    _presence = PlaybackPresenceSession(
+      context: () => context,
+      sample: () {
+        if (!mounted || !_foreground || !_opened || _closing ||
+            !_playing || _buffering || _ended || _error != null) return null;
+        return PlaybackPresenceSample(widget.args.item.displayName,
+          _live ? 'live' : widget.args.seriesQueue != null ? 'series' : 'movie');
+      },
+      restoreFocus: () { if (mounted && !_closing) _remote.requestFocus(); },
+    )..start();
     _position = widget.args.startAt;
     TvPlaybackActivity.begin();
     WidgetsBinding.instance.addObserver(this);
@@ -143,6 +155,7 @@ class _TvExoPlayerPageState extends ConsumerState<_TvExoPlayerPage>
   Future<void> _leave({required bool fallback}) async {
     if (_closing) return;
     _closing = true;
+    _presence.suspend();
     _hide?.cancel();
     try {
       final last = await _channel?.invokeMapMethod<Object?, Object?>('close');
@@ -210,12 +223,14 @@ class _TvExoPlayerPageState extends ConsumerState<_TvExoPlayerPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (!_foreground) _presence.suspend();
     if (!_foreground && _opened && !_closing) unawaited(_command('pause'));
     if (_foreground && mounted && !_closing) _remote.requestFocus();
   }
 
   @override
   void dispose() {
+    _presence.close();
     _poller?.cancel(); _hide?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     if (!_closing) _saveHistory();
@@ -288,6 +303,7 @@ class _TvExoPlayerPageState extends ConsumerState<_TvExoPlayerPage>
       focusNode: _remote, autofocus: true, descendantsAreFocusable: false, onKeyEvent: _key,
       child: Stack(fit: StackFit.expand, children: [
         _nativeView(),
+        PlaybackPresenceIndicator(session: _presence),
         if (_buffering && _error == null) const Center(child: CircularProgressIndicator(color: Color(0xFFD4AF37))),
         if (_error != null || _ended) Center(child: ColoredBox(color: const Color(0xDD101014), child: Padding(
           padding: const EdgeInsets.all(20), child: Text(_error == null ? 'Playback ended' : 'Media3: $_error\nChoose Retry or MPV below.', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18)),

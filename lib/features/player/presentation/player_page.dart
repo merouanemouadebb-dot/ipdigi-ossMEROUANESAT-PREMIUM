@@ -39,6 +39,8 @@ import 'player_settings_panel.dart';
 import 'screenshot_toast.dart';
 import 'up_next_overlay.dart';
 
+import 'playback_presence_session.dart';
+
 part 'tv_exo_player_page.dart';
 
 class PlayerArgs {
@@ -101,6 +103,8 @@ class _MpvPlayerPage extends ConsumerStatefulWidget {
 
 class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
     with WindowListener, WidgetsBindingObserver {
+  // NOW_PLAYING_V6_LOCAL_CONSENT
+  late final PlaybackPresenceSession _presence;
   late final PlayerSession _session;
   late PlayerArgs _args;
   final FocusNode _focusNode = FocusNode();
@@ -283,6 +287,19 @@ class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
     _isAndroidTv = Platform.isAndroid && (PlatformInfo.isTv ||
         ref.read(effectiveDeviceModeProvider) == DeviceMode.tv);
     _session = PlayerSession.create(androidTv: _isAndroidTv);
+    _presence = PlaybackPresenceSession(
+      context: () => context,
+      sample: () {
+        if (!mounted || _downloadActive || _episodeEnded ||
+            !_session.player.state.playing || _session.player.state.buffering ||
+            (_args.isLive && (_liveStatus != _LiveStatus.ok ||
+              _session.player.state.position <= Duration.zero)) ||
+            (!_args.isLive && _vodStatus != _VodStatus.ok)) return null;
+        return PlaybackPresenceSample(_args.item.displayName,
+          _args.isLive ? 'live' : _args.seriesQueue != null ? 'series' : 'movie');
+      },
+      restoreFocus: () { if (mounted) _focusNode.requestFocus(); },
+    )..start();
     if (_isAndroidTv) TvPlaybackActivity.begin();
     _session.enableAutoResume();
     // Focus race fix: autofocus:true only runs on the first mount and
@@ -651,6 +668,7 @@ class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
 
   @override
   void dispose() {
+    _presence.close();
     if (_desktop) windowManager.removeListener(this);
     WidgetsBinding.instance.removeObserver(this);
     _hideTimer?.cancel();
@@ -694,6 +712,7 @@ class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    if (state != AppLifecycleState.resumed) _presence.suspend();
     // Issue #2/3: the video audio kept playing when the app went to the
     // background. On desktop, switching windows shouldn't cut audio
     // (second-screen viewing); this behavior is mobile + TV only.
@@ -732,6 +751,7 @@ class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
   }
 
   Future<void> _onBack() async {
+    _presence.suspend();
     _saveHistory();
     await _session.silence();
     // Return to portrait BEFORE popping (phone) - so the target page renders
@@ -1102,6 +1122,7 @@ class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
     // Persist progress for the current episode and switch the session in
     // place - pushing a new route would leave the previous player alive for
     // the duration of dispose() and produce overlapping audio.
+    _presence.suspend();
     _saveHistory();
     try {
       await _session.player.stop();
@@ -2150,6 +2171,7 @@ class _PlayerPageState extends ConsumerState<_MpvPlayerPage>
                       onCancel: _toggleDownload,
                     ),
                   ),
+                  PlaybackPresenceIndicator(session: _presence),
                   if (_downloadActive)
                     DownloadingOverlay(
                       item: _args.item,
